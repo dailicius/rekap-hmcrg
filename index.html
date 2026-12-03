@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Rekap HMCRG</title>
+  <meta name="description" content="Rekap penjualan VCR & SP dan stok ACC, VCR, HP — HMCRG.">
+  <meta name="theme-color" content="#f6f7f4">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/styles.css?v=1">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">R</div>
+        <div class="brand-text">
+          <h1>Rekap HMCRG</h1>
+          <p>Penjualan VCR &amp; SP · Stok ACC/VCR/HP</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span class="pill" id="syncPill" title="Status penyimpanan"><span class="dot"></span><span id="syncText">Lokal</span></span>
+        <button type="button" class="icon-btn" id="btnSettings" title="Pengaturan" aria-label="Pengaturan">
+          <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="currentColor" d="M12 8.4A3.6 3.6 0 1 0 12 15.6 3.6 3.6 0 0 0 12 8.4Zm9 4.6v-2l-2.1-.7a7 7 0 0 0-.6-1.4l1-2-1.4-1.4-2 1a7 7 0 0 0-1.4-.6L13.8 3h-2l-.7 2.1a7 7 0 0 0-1.4.6l-2-1L6.3 6.1l1 2a7 7 0 0 0-.6 1.4L4.6 10.2v2l2.1.7a7 7 0 0 0 .6 1.4l-1 2 1.4 1.4 2-1a7 7 0 0 0 1.4.6l.7 2.1h2l.7-2.1a7 7 0 0 0 1.4-.6l2 1 1.4-1.4-1-2a7 7 0 0 0 .6-1.4l2.1-.7Z"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs" aria-label="Menu utama">
+    <button type="button" class="tab active" data-tab="dash">Dashboard</button>
+    <button type="button" class="tab" data-tab="sales">Penjualan</button>
+    <button type="button" class="tab" data-tab="stock">Stok</button>
+    <button type="button" class="tab" data-tab="settings">Pengaturan</button>
+  </nav>
+
+  <main class="wrap">
+    <!-- DASHBOARD -->
+    <section class="tab-panel active" id="tab-dash">
+      <div class="page-head">
+        <div>
+          <h2>Dashboard</h2>
+          <p id="dashDate">Ringkasan hari ini</p>
+        </div>
+        <button type="button" class="btn btn-ghost" id="btnDashRefresh">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 5V2L7 6l5 4V7a5 5 0 1 1-4.9 6h-2A7 7 0 1 0 12 5Z"/></svg>
+          Muat ulang
+        </button>
+      </div>
+
+      <div class="stat-grid">
+        <div class="stat stat-hero">
+          <span class="stat-label">Total penjualan hari ini</span>
+          <strong class="stat-value" id="dashTotal">0</strong>
+          <span class="stat-sub">VCR + SP · qty</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label"><i class="swatch swatch-vcr"></i>VCR</span>
+          <strong class="stat-value" id="dashVcr">0</strong>
+          <span class="stat-sub" id="dashVcrTypes">0 jenis</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label"><i class="swatch swatch-sp"></i>SP</span>
+          <strong class="stat-value" id="dashSp">0</strong>
+          <span class="stat-sub" id="dashSpTypes">0 jenis</span>
+        </div>
+      </div>
+
+      <div class="stat-grid stat-grid-3">
+        <div class="stat stat-stock">
+          <span class="stat-label"><i class="swatch swatch-acc"></i>Stok ACC</span>
+          <strong class="stat-value" id="dashStockAcc">0</strong>
+          <span class="stat-sub" id="dashStockAccItems">0 item</span>
+        </div>
+        <div class="stat stat-stock">
+          <span class="stat-label"><i class="swatch swatch-stock-vcr"></i>Stok VCR</span>
+          <strong class="stat-value" id="dashStockVcr">0</strong>
+          <span class="stat-sub" id="dashStockVcrItems">0 item</span>
+        </div>
+        <div class="stat stat-stock">
+          <span class="stat-label"><i class="swatch swatch-hp"></i>Stok HP</span>
+          <strong class="stat-value" id="dashStockHp">0</strong>
+          <span class="stat-sub" id="dashStockHpItems">0 item</span>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h3>Penjualan SP per operator</h3>
+            <span class="card-note">hari ini</span>
+          </div>
+          <div class="breakdown" id="spBreakdown"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3>7 hari terakhir</h3>
+            <span class="legend"><i class="swatch swatch-vcr"></i>VCR <i class="swatch swatch-sp"></i>SP</span>
+          </div>
+          <div class="chart" id="chart7"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Jenis terjual hari ini</h3>
+          <span class="card-note" id="soldCount">0 jenis</span>
+        </div>
+        <div class="sold-list" id="soldList"></div>
+      </div>
+    </section>
+
+    <!-- PENJUALAN -->
+    <section class="tab-panel" id="tab-sales">
+      <div class="page-head">
+        <div>
+          <h2>Penjualan</h2>
+          <p>Masukkan qty terjual. Hanya angka.</p>
+        </div>
+        <div class="date-controls">
+          <input type="date" id="salesDate" aria-label="Tanggal penjualan">
+          <button type="button" class="btn btn-ghost" id="btnToday">Hari ini</button>
+        </div>
+      </div>
+
+      <div class="stat-strip">
+        <div><span>VCR</span><strong id="salesVcrTotal">0</strong></div>
+        <div><span>SP</span><strong id="salesSpTotal">0</strong></div>
+        <div class="strip-total"><span>Total</span><strong id="salesGrandTotal">0</strong></div>
+      </div>
+
+      <div class="card sales-card">
+        <div class="card-head">
+          <h3><span class="tag tag-vcr">VCR</span> Penjualan VCR</h3>
+          <span class="subtotal" data-sub="VCR">0</span>
+        </div>
+        <div class="type-rows" id="vcrRows"></div>
+        <button type="button" class="add-btn" data-add-jenis="VCR">+ Tambah jenis</button>
+        <form class="add-form" data-form="VCR" hidden>
+          <input type="text" maxlength="28" placeholder="Nama jenis baru" aria-label="Nama jenis VCR">
+          <button type="submit" class="btn btn-primary btn-sm">Tambah</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-cancel-add>Batal</button>
+        </form>
+      </div>
+
+      <div class="section-title">
+        <h3>Penjualan SP</h3>
+        <p>IM3 · TRI · XL · AXIS · BYU · SMART</p>
+      </div>
+      <div class="sp-grid" id="spCards"></div>
+    </section>
+
+    <!-- STOK -->
+    <section class="tab-panel" id="tab-stock">
+      <div class="page-head">
+        <div>
+          <h2>Stok</h2>
+          <p>Rekap stok per item. Qty hanya angka.</p>
+        </div>
+      </div>
+
+      <div class="stat-strip">
+        <div><span>ACC</span><strong id="stockAccTotal">0</strong></div>
+        <div><span>VCR</span><strong id="stockVcrTotal">0</strong></div>
+        <div><span>HP</span><strong id="stockHpTotal">0</strong></div>
+        <div class="strip-total"><span>Total</span><strong id="stockGrandTotal">0</strong></div>
+      </div>
+
+      <div class="stock-grid" id="stockCards"></div>
+    </section>
+
+    <!-- PENGATURAN -->
+    <section class="tab-panel" id="tab-settings">
+      <div class="page-head">
+        <div>
+          <h2>Pengaturan</h2>
+          <p>Hubungkan ke repo GitHub yang dipakai sebagai database.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Koneksi GitHub</h3>
+          <span class="pill pill-sm" id="connPill">Belum terhubung</span>
+        </div>
+        <p class="hint">Data disimpan sebagai satu file JSON di repo <strong>private</strong>. Token hanya disimpan di browser ini, tidak pernah ditulis ke repo.</p>
+        <div class="settings-grid">
+          <label class="field">
+            <span>Owner</span>
+            <input type="text" id="cfgOwner" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="field">
+            <span>Repo data</span>
+            <input type="text" id="cfgRepo" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="field">
+            <span>Branch</span>
+            <input type="text" id="cfgBranch" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="field">
+            <span>File</span>
+            <input type="text" id="cfgPath" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="field field-full">
+            <span>Token GitHub <em>fine-grained · Contents: Read and write</em></span>
+            <div class="token-wrap">
+              <input type="password" id="cfgToken" autocomplete="off" spellcheck="false" placeholder="github_pat_… atau ghp_…">
+              <button type="button" class="btn btn-ghost btn-sm" id="btnToggleToken">Lihat</button>
+            </div>
+          </label>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary" id="btnConnect">Simpan &amp; hubungkan</button>
+          <button type="button" class="btn" id="btnPull">Tarik dari GitHub</button>
+          <button type="button" class="btn" id="btnPush">Kirim ke GitHub</button>
+          <button type="button" class="btn btn-danger-ghost" id="btnForget">Hapus token</button>
+        </div>
+        <p class="status-line" id="connStatus">Belum ada token. Data tetap bisa dipakai dan tersimpan lokal.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>Cadangan data</h3></div>
+        <p class="hint">Ekspor JSON secara berkala. Data lokal tersimpan di browser ini dan tidak otomatis pindah perangkat.</p>
+        <div class="btn-row">
+          <button type="button" class="btn" id="btnExport">Unduh JSON</button>
+          <label class="btn file-btn">Impor JSON<input type="file" id="fileImport" accept="application/json,.json" hidden></label>
+          <button type="button" class="btn btn-danger-ghost" id="btnReset">Reset data</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>Cara membuat token</h3></div>
+        <ol class="steps">
+          <li>Buka GitHub → <strong>Settings</strong> → <strong>Developer settings</strong> → <strong>Personal access tokens</strong> → <strong>Fine-grained tokens</strong>.</li>
+          <li>Buat token baru, pilih akses hanya ke repo data <code id="tokenRepoHint">rekap-hmcrg-data</code>.</li>
+          <li>Bagian <strong>Repository permissions</strong> → <strong>Contents</strong> → <strong>Read and write</strong>.</li>
+          <li>Salin token, tempel di kolom di atas, lalu klik <strong>Simpan &amp; hubungkan</strong>.</li>
+        </ol>
+        <p class="hint">Jangan pakai token yang punya akses ke semua repo. Token ini setara kunci database.</p>
+      </div>
+
+      <p class="app-foot">Rekap HMCRG · v<span id="appVersion">1.0.0</span> · data milik HM Caringin</p>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="assets/app.js?v=1"></script>
+</body>
+</html>
