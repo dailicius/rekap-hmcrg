@@ -745,7 +745,9 @@
       toast('Jenis itu sudah ada.', 'error');
       return false;
     }
-    list.push({ id: uid(group === 'VCR' ? 'vcr' : 'sp'), name: name.slice(0, 40) });
+    var t = { id: uid(group === 'VCR' ? 'vcr' : 'sp'), name: name.slice(0, 40) };
+    list.push(t);
+    pendingFocus = { kind: 'sale', id: t.id };
     return true;
   }
 
@@ -1032,7 +1034,10 @@
     $('#btnConnect').addEventListener('click', connect);
 
     $('#btnPull').addEventListener('click', function () {
+      if (!applyCfgFromForm()) return;
+      token = $('#cfgToken').value.trim();
       if (!token) { toast('Isi token GitHub dulu.', 'error'); return; }
+      saveConfig();
       if (!confirm('Ambil data terbaru dari GitHub?\nPerubahan lokal yang belum terkirim bisa tertimpa.')) return;
       clearTimeout(saveTimer);
       pullRemote(true);
