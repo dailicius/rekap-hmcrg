@@ -3,7 +3,7 @@
   'use strict';
 
   var LS_DATA = 'rekap_hmcrg_data_v3';
-  var LS_CFG = 'rekap_hmcrg_cfg_v1';
+  var LS_CFG = 'rekap_hmcrg_cfg_v2';
   var LS_TOKEN = 'rekap_hmcrg_token_v1';
 
   var STOCK_CATS = ['ACC', 'VCR', 'HP'];
@@ -12,13 +12,13 @@
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   var MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
     'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-  var APP_VERSION = '2.1.0';
+  var APP_VERSION = '2.1.1';
 
   var DEFAULT_CFG = {
     owner: 'dailicius',
     repo: 'rekap-hmcrg-data',
     branch: 'main',
-    path: 'data.json'
+    path: 'data-v3.json'
   };
 
   /* ---------------- util ---------------- */
@@ -145,6 +145,28 @@
     });
   }
 
+  function ensureDefaultGroups(catalog) {
+    CATS.forEach(function (cat) {
+      var defaults = cat === 'SP' ? DEFAULT_SP : DEFAULT_VCR;
+      var byId = {};
+      catalog[cat].forEach(function (g) { byId[g.id] = g; });
+
+      var ordered = defaults.map(function (dg) {
+        var g = byId[dg.id];
+        if (!g) return cloneGroups([dg])[0];
+        g.name = dg.name;
+        g.locked = true;
+        return g;
+      });
+
+      catalog[cat].forEach(function (g) {
+        if (!defaults.some(function (dg) { return dg.id === g.id; })) ordered.push(g);
+      });
+      catalog[cat] = ordered;
+    });
+    return catalog;
+  }
+
   function defaultData() {
     return {
       version: 3,
@@ -227,7 +249,11 @@
     var base = defaultData();
     if (!raw || typeof raw !== 'object') return base;
 
-    var catalog = normCatalog(raw.catalog);
+    var catalog = raw.version === 3
+      ? normCatalog(raw.catalog)
+      : { SP: cloneGroups(DEFAULT_SP), VCR: cloneGroups(DEFAULT_VCR) };
+    ensureDefaultGroups(catalog);
+
     var out = {
       version: 3,
       updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),

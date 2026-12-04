@@ -5,7 +5,7 @@ HM Caringin. Minimalis, tanpa framework, tanpa CDN. Data disimpan di repo
 GitHub private sebagai satu file JSON.
 
 - **Aplikasi:** https://dailicius.github.io/rekap-hmcrg/
-- **Database:** repo private `dailicius/rekap-hmcrg-data` → `data.json`
+- **Database:** repo private `dailicius/rekap-hmcrg-data` → `data-v3.json`
 
 ## Cara pakai
 
