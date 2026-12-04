@@ -1,63 +1,73 @@
 # Rekap HMCRG
 
-Web rekap **bulanan** penjualan **SP & VCR** dan stok **ACC, VCR, HP** untuk
-HM Caringin. Minimalis, tanpa framework, tanpa CDN. Data disimpan di repo
-GitHub private sebagai satu file JSON.
+Web rekap **penjualan bulanan SP & VCR** untuk HM Caringin. Penjualan diisi
+**per tanggal**, lalu otomatis dijumlah per bulan. Minimalis, tanpa framework,
+tanpa CDN. Data disimpan di repo GitHub private sebagai satu file JSON.
 
 - **Aplikasi:** https://dailicius.github.io/rekap-hmcrg/
-- **Database:** repo private `dailicius/rekap-hmcrg-data` → `data-v3.json`
+- **Database:** repo private `dailicius/rekap-hmcrg-data` → `data-v4.json`
+
+## Halaman
+
+1. **Laporan** — beranda. Ringkasan SP/VCR/total bulan dan teks laporan siap
+   salin.
+2. **Penjualan** — pilih tanggal, lalu isi qty tiap produk. Beberapa tanggal
+   bisa diisi terus-menerus; total bulan dijumlah otomatis.
+3. **Pengaturan** — nama cabang, koneksi GitHub, cadangan data.
+
+Tidak ada lagi halaman stok ACC/HP atau dashboard terpisah.
 
 ## Cara pakai
 
 1. Buka aplikasi.
 2. Pilih **periode bulan** di bar atas.
-3. Tab **Penjualan** → tambah produk di dalam grup, lalu isi qty. Tekan
+3. Tab **Penjualan** → pilih **tanggal**.
+4. Tambah produk di dalam grup, lalu isi qty untuk tanggal itu. Tekan
    **Enter** untuk pindah ke kolom qty berikutnya.
-4. Tab **Laporan** → salin teks laporan.
-5. Tab **Stok** → isi stok ACC / VCR / HP per item.
-6. Tab **Pengaturan** → tempel token GitHub supaya data tersimpan ke repo
-   data dan bisa dipakai dari perangkat lain.
+5. Ganti tanggal untuk mengisi penjualan hari lain. Angka tiap tanggal
+   dijumlah menjadi total bulan.
+6. Tab **Laporan** → salin teks laporan.
 
 Tanpa token, aplikasi tetap berjalan dan menyimpan data di browser
 (`localStorage`). Data baru dikirim ke GitHub setelah terhubung.
 
-## Katalog awal
+## Grup awal
 
-Saat ini katalog **hanya berisi grup, belum ada produk**. Produk ditambahkan
-sendiri lewat tombol **+ Tambah produk** di tiap grup.
+Katalog awal hanya berisi grup; produk ditambahkan sendiri lewat tombol
+**+ Tambah produk** di tiap grup.
 
-**SP**
+**SP** — ditulis dengan awalan `SP` di aplikasi dan laporan:
 
-`IM3`, `TRI`, `XL`, `AXIS`, `TSEL`, `BYU`, `SMART`
+`SP IM3`, `SP TRI`, `SP XL`, `SP AXIS`, `SP TSEL`, `SP BYU`, `SP SMART`
 
-**VCR**
+**VCR** — ditulis dengan awalan `V`:
 
-`SMART`, `TSEL`, `BYU`, `XL`, `AIGO`, `ISAT`, `TRI`
+`V SMART`, `V TSEL`, `V BYU`, `V XL`, `V AIGO`, `V ISAT`, `V TRI`
 
-Grup bawaan tersebut **terkunci**: namanya tidak bisa diubah dan grupnya tidak
-bisa dihapus. Produk di dalamnya tetap bisa ditambah, diubah, dan dihapus.
-Kalau perlu grup baru di luar daftar itu, gunakan **+ Tambah grup**.
+Grup bawaan **terkunci**: namanya tidak bisa diubah dan grupnya tidak bisa
+dihapus. Produk di dalamnya tetap bisa ditambah, diubah, dan dihapus. Grup
+tambahan di luar daftar itu tetap bisa dibuat lewat **+ Tambah grup**.
 
 ## Model data
 
 ```json
 {
-  "version": 3,
-  "updatedAt": "2026-12-04T07:00:00.000Z",
+  "version": 4,
+  "updatedAt": "2026-12-04T08:00:00.000Z",
   "catalog": {
     "SP": [
       {
-        "id": "sp-im3",
-        "name": "IM3",
+        "id": "sp-xl",
+        "name": "XL",
         "flat": false,
         "locked": true,
-        "items": []
+        "items": [{ "id": "it-...", "name": "3" }]
       }
     ],
     "VCR": [
       {
-        "id": "vcr-smart",
-        "name": "SMART",
+        "id": "vcr-aigo",
+        "name": "AIGO",
         "flat": false,
         "locked": true,
         "items": []
@@ -65,12 +75,10 @@ Kalau perlu grup baru di luar daftar itu, gunakan **+ Tambah grup**.
     ]
   },
   "sales": {
-    "2026-12": { "sp-im3-01": 5 }
-  },
-  "stock": {
-    "ACC": [{ "id": "stk-...", "name": "Contoh item", "qty": 10 }],
-    "VCR": [],
-    "HP": []
+    "2026-12": {
+      "01": { "it-...": 10 },
+      "03": { "it-...": 5 }
+    }
   },
   "branch": "HMCRG"
 }
@@ -78,11 +86,11 @@ Kalau perlu grup baru di luar daftar itu, gunakan **+ Tambah grup**.
 
 - `catalog.SP` / `catalog.VCR` berisi grup. Tiap grup punya produk di `items`.
 - `locked: true` membuat grup tidak bisa diganti nama atau dihapus.
-- `flat: true` membuat judul grup tidak dicetak di laporan. Grup bawaan
-  memakai judul; opsi ini tersedia untuk grup tambahan.
-- `sales` menyimpan qty per **bulan** per id produk.
-- Menghapus produk/grup juga menghapus qty-nya di semua bulan.
-- `branch` dipakai pada baris `Cabang: …` di laporan.
+- `flat: true` membuat judul grup tidak dicetak di laporan (khusus grup
+  tambahan).
+- `sales[bulan][tanggal][idProduk]` menyimpan qty per tanggal.
+- Total bulan = jumlah semua tanggal.
+- Data lama yang hanya punya qty bulanan otomatis dipindahkan ke tanggal 1.
 
 ## Format laporan
 
@@ -90,16 +98,16 @@ Kalau perlu grup baru di luar daftar itu, gunakan **+ Tambah grup**.
 Laporan perhitungan penjualan produk bulan Desember 2026
 Cabang: HMCRG
 
-IM3:
+SP XL:
+3: 10
+5: 50
 
-VOC IM3 2.5/5: 5
-VOC FU 5.5:
-
-TRI:
-
-...
+V AIGO:
+3: 5
 ```
 
+- Judul grup memakai awalan `SP ` atau `V `.
+- Tidak ada baris kosong setelah judul grup; produk langsung di bawahnya.
 - Default **tanpa total** agar sama seperti contoh. Ada opsi
   **Sertakan total**.
 - Opsi **Hanya yang terjual** menyembunyikan produk dengan qty 0.

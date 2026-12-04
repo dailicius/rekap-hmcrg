@@ -1,24 +1,21 @@
-/* Rekap HMCRG — rekap bulanan SP/VCR, stok ACC/VCR/HP. Tanpa dependensi. */
+/* Rekap HMCRG — rekap penjualan bulanan SP/VCR per tanggal. Tanpa dependensi. */
 (function () {
   'use strict';
 
-  var LS_DATA = 'rekap_hmcrg_data_v3';
-  var LS_CFG = 'rekap_hmcrg_cfg_v2';
+  var LS_DATA = 'rekap_hmcrg_data_v4';
+  var LS_CFG = 'rekap_hmcrg_cfg_v3';
   var LS_TOKEN = 'rekap_hmcrg_token_v1';
 
-  var STOCK_CATS = ['ACC', 'VCR', 'HP'];
   var CATS = ['SP', 'VCR'];
   var MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-  var MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-    'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-  var APP_VERSION = '2.1.1';
+  var APP_VERSION = '3.0.0';
 
   var DEFAULT_CFG = {
     owner: 'dailicius',
     repo: 'rekap-hmcrg-data',
     branch: 'main',
-    path: 'data-v3.json'
+    path: 'data-v4.json'
   };
 
   /* ---------------- util ---------------- */
@@ -56,7 +53,10 @@
     return d.getFullYear() + '-' + pad(d.getMonth() + 1);
   }
 
-  function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+  function todayISO() {
+    var d = new Date();
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
 
   function monthToDate(m) {
     var p = String(m).split('-');
@@ -69,12 +69,6 @@
     return (MONTHS[mo] || '') + ' ' + p[0];
   }
 
-  function monthShort(m) {
-    var p = String(m).split('-');
-    var mo = Number(p[1]) - 1;
-    return (MONTHS_SHORT[mo] || '') + ' ' + String(p[0]).slice(2);
-  }
-
   function shiftMonth(m, delta) {
     var d = monthToDate(m);
     d.setMonth(d.getMonth() + delta);
@@ -82,6 +76,16 @@
   }
 
   function validMonth(m) { return /^\d{4}-(0[1-9]|1[0-2])$/.test(String(m)); }
+
+  function daysInMonth(m) {
+    var p = String(m).split('-');
+    return new Date(Number(p[0]), Number(p[1]), 0).getDate();
+  }
+
+  function dateInPeriod(date, m) {
+    return /^\d{4}-\d{2}-\d{2}$/.test(String(date)) &&
+      validMonth(m) && String(date).slice(0, 7) === m;
+  }
 
   function timeNow() {
     try {
@@ -99,7 +103,7 @@
   /* ---------------- default catalog ---------------- */
   function mkItems(prefix, names) {
     return names.map(function (name, i) {
-      return { id: prefix + '-' + pad2(i + 1), name: name };
+      return { id: prefix + '-' + pad(i + 1), name: name };
     });
   }
 
@@ -155,6 +159,7 @@
         var g = byId[dg.id];
         if (!g) return cloneGroups([dg])[0];
         g.name = dg.name;
+        g.flat = false;
         g.locked = true;
         return g;
       });
@@ -167,24 +172,31 @@
     return catalog;
   }
 
+  function groupLabel(cat, g) {
+    var prefix = cat === 'SP' ? 'SP ' : 'V ';
+    var name = String(g && g.name != null ? g.name : '').trim();
+    if (name.toUpperCase().indexOf(prefix.toUpperCase()) === 0) return name;
+    return prefix + name;
+  }
+
   function defaultData() {
     return {
-      version: 3,
+      version: 4,
       updatedAt: new Date().toISOString(),
       catalog: {
         SP: cloneGroups(DEFAULT_SP),
         VCR: cloneGroups(DEFAULT_VCR)
       },
       sales: {},
-      stock: { ACC: [], VCR: [], HP: [] },
       branch: 'HMCRG'
     };
   }
 
   /* ---------------- state ---------------- */
   var data, cfg, token;
-  var tab = 'dash';
+  var tab = 'report';
   var period = currentMonth();
+  var saleDate = '';
   var onlySold = false;
   var includeTotals = false;
   var hasLocalData = false;
@@ -245,23 +257,59 @@
     return out;
   }
 
+  function normalizeSales(rawSales, known) {
+    var out = {};
+    if (!rawSales || typeof rawSales !== 'object') return out;
+
+    Object.keys(rawSales).forEach(function (m) {
+      if (!validMonth(m)) return;
+      var rec = rawSales[m];
+      if (!rec || typeof rec !== 'object') return;
+
+      var days = {};
+      var keys = Object.keys(rec);
+      var hasDayMap = keys.some(function (k) {
+        return /^\d{2}$/.test(k) && rec[k] && typeof rec[k] === 'object';
+      });
+
+      function cleanItems(obj) {
+        var clean = {};
+        Object.keys(obj).forEach(function (id) {
+          if (!known[id]) return;
+          var q = parseInt(obj[id], 10);
+          if (isFinite(q) && q > 0) clean[id] = Math.min(q, 999999999);
+        });
+        return clean;
+      }
+
+      if (hasDayMap) {
+        keys.forEach(function (d) {
+          if (!/^(0[1-9]|[12]\d|3[01])$/.test(d)) return;
+          if (Number(d) > daysInMonth(m)) return;
+          if (!rec[d] || typeof rec[d] !== 'object') return;
+          var clean = cleanItems(rec[d]);
+          if (Object.keys(clean).length) days[d] = clean;
+        });
+      } else {
+        /* data lama: qty bulanan tanpa tanggal -> taruh di tanggal 1 */
+        var legacy = cleanItems(rec);
+        if (Object.keys(legacy).length) days['01'] = legacy;
+      }
+
+      if (Object.keys(days).length) out[m] = days;
+    });
+
+    return out;
+  }
+
   function normalizeData(raw) {
     var base = defaultData();
     if (!raw || typeof raw !== 'object') return base;
 
-    var catalog = raw.version === 3
+    var catalog = (raw.version >= 3 && raw.catalog)
       ? normCatalog(raw.catalog)
       : { SP: cloneGroups(DEFAULT_SP), VCR: cloneGroups(DEFAULT_VCR) };
     ensureDefaultGroups(catalog);
-
-    var out = {
-      version: 3,
-      updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
-      catalog: catalog,
-      sales: {},
-      stock: { ACC: [], VCR: [], HP: [] },
-      branch: String(raw.branch == null ? 'HMCRG' : raw.branch).trim().slice(0, 40) || 'HMCRG'
-    };
 
     var known = {};
     CATS.forEach(function (cat) {
@@ -270,39 +318,13 @@
       });
     });
 
-    var rawSales = raw.sales && typeof raw.sales === 'object' ? raw.sales : {};
-    Object.keys(rawSales).forEach(function (m) {
-      if (!validMonth(m)) return;
-      var rec = rawSales[m];
-      if (!rec || typeof rec !== 'object') return;
-      var clean = {};
-      Object.keys(rec).forEach(function (id) {
-        if (!known[id]) return;
-        var q = parseInt(rec[id], 10);
-        if (isFinite(q) && q > 0) clean[id] = Math.min(q, 999999999);
-      });
-      if (Object.keys(clean).length) out.sales[m] = clean;
-    });
-
-    STOCK_CATS.forEach(function (cat) {
-      var list = raw.stock && Array.isArray(raw.stock[cat]) ? raw.stock[cat] : [];
-      var seen = {};
-      out.stock[cat] = [];
-      list.forEach(function (it) {
-        if (!it || typeof it !== 'object') return;
-        var id = String(it.id || '').trim();
-        if (!id || seen[id]) id = uid('stk');
-        seen[id] = true;
-        var q = parseInt(it.qty, 10);
-        out.stock[cat].push({
-          id: id,
-          name: String(it.name == null ? '' : it.name).slice(0, 80),
-          qty: isFinite(q) && q > 0 ? Math.min(q, 999999999) : 0
-        });
-      });
-    });
-
-    return out;
+    return {
+      version: 4,
+      updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
+      catalog: catalog,
+      sales: normalizeSales(raw.sales, known),
+      branch: String(raw.branch == null ? 'HMCRG' : raw.branch).trim().slice(0, 40) || 'HMCRG'
+    };
   }
 
   function loadState() {
@@ -335,7 +357,7 @@
 
   /* ---------------- github ---------------- */
   function apiPath() {
-    var p = String(cfg.path || 'data.json').replace(/^\/+/, '');
+    var p = String(cfg.path || 'data-v4.json').replace(/^\/+/, '');
     return '/repos/' + encodeURIComponent(cfg.owner) + '/' + encodeURIComponent(cfg.repo) +
       '/contents/' + p.split('/').map(encodeURIComponent).join('/');
   }
@@ -528,11 +550,21 @@
   /* ---------------- totals ---------------- */
   function monthSales(m) { return data.sales[m] || {}; }
 
-  function itemQty(m, id) { return qtyNum(monthSales(m)[id]); }
+  function daySales(m, d) { return monthSales(m)[d] || {}; }
+
+  function itemDayQty(m, d, id) { return qtyNum(daySales(m, d)[id]); }
+
+  function itemQty(m, id) {
+    var days = monthSales(m);
+    var total = 0;
+    Object.keys(days).forEach(function (d) {
+      total += qtyNum(days[d][id]);
+    });
+    return total;
+  }
 
   function groupTotal(group, m) {
-    var rec = monthSales(m);
-    return group.items.reduce(function (sum, it) { return sum + qtyNum(rec[it.id]); }, 0);
+    return group.items.reduce(function (sum, it) { return sum + itemQty(m, it.id); }, 0);
   }
 
   function catTotal(cat, m) {
@@ -541,33 +573,59 @@
 
   function grandTotal(m) { return catTotal('SP', m) + catTotal('VCR', m); }
 
-  function soldGroups(cat, m) {
-    return data.catalog[cat].filter(function (g) { return groupTotal(g, m) > 0; }).length;
+  function itemDateBreakdown(m, id) {
+    var days = monthSales(m);
+    var parts = [];
+    Object.keys(days).sort().forEach(function (d) {
+      var q = qtyNum(days[d][id]);
+      if (q > 0) parts.push(Number(d) + ': ' + q);
+    });
+    return parts.join(' · ');
   }
 
-  function stockTotal(cat) {
-    return (data.stock[cat] || []).reduce(function (a, it) { return a + qtyNum(it.qty); }, 0);
+  function groupDayTotal(group, m, d) {
+    var rec = daySales(m, d);
+    return group.items.reduce(function (sum, it) { return sum + qtyNum(rec[it.id]); }, 0);
   }
 
-  function setSale(m, id, q) {
+  function catDayTotal(cat, m, d) {
+    return data.catalog[cat].reduce(function (sum, g) { return sum + groupDayTotal(g, m, d); }, 0);
+  }
+
+  function dayTotal(m, d) { return catDayTotal('SP', m, d) + catDayTotal('VCR', m, d); }
+
+  function dayKey() {
+    return /^\d{4}-\d{2}-\d{2}$/.test(saleDate) ? saleDate.slice(8, 10) : '01';
+  }
+
+  function setSale(m, d, id, q) {
     if (q > 0) {
       if (!data.sales[m]) data.sales[m] = {};
-      data.sales[m][id] = q;
-    } else if (data.sales[m]) {
-      delete data.sales[m][id];
-      if (!Object.keys(data.sales[m]).length) delete data.sales[m];
+      if (!data.sales[m][d]) data.sales[m][d] = {};
+      data.sales[m][d][id] = q;
+      return;
     }
+    if (!data.sales[m]) return;
+    if (data.sales[m][d]) {
+      delete data.sales[m][d][id];
+      if (!Object.keys(data.sales[m][d]).length) delete data.sales[m][d];
+    }
+    if (!Object.keys(data.sales[m]).length) delete data.sales[m];
   }
 
   function removeSalesFor(ids) {
     var set = {};
     ids.forEach(function (id) { set[id] = true; });
     Object.keys(data.sales).forEach(function (m) {
-      var rec = data.sales[m];
-      Object.keys(rec).forEach(function (id) {
-        if (set[id]) delete rec[id];
+      var days = data.sales[m];
+      Object.keys(days).forEach(function (d) {
+        var rec = days[d];
+        Object.keys(rec).forEach(function (id) {
+          if (set[id]) delete rec[id];
+        });
+        if (!Object.keys(rec).length) delete days[d];
       });
-      if (!Object.keys(rec).length) delete data.sales[m];
+      if (!Object.keys(days).length) delete data.sales[m];
     });
   }
 
@@ -596,131 +654,28 @@
     return null;
   }
 
-  function findStock(cat, id) {
-    var list = data.stock[cat] || [];
-    for (var i = 0; i < list.length; i++) {
-      if (list[i].id === id) return { list: list, index: i, item: list[i] };
+  /* ---------------- render: period + sales ---------------- */
+  function ensureSaleDate() {
+    if (!dateInPeriod(saleDate, period)) {
+      saleDate = period === currentMonth() ? todayISO() : period + '-01';
     }
-    return null;
   }
 
-  /* ---------------- render: dashboard ---------------- */
   function renderPeriod() {
     var picker = $('#monthPicker');
     if (picker) picker.value = period;
     var label = $('#periodLabel');
     if (label) label.textContent = monthLabel(period);
-  }
 
-  function renderDash() {
-    var sp = catTotal('SP', period);
-    var vcr = catTotal('VCR', period);
-    var total = sp + vcr;
-
-    $('#dashMonth').textContent = 'Ringkasan ' + monthLabel(period);
-    $('#dashTotal').textContent = num(total);
-    $('#dashSp').textContent = num(sp);
-    $('#dashVcr').textContent = num(vcr);
-    $('#dashSpGroups').textContent = soldGroups('SP', period) + ' grup';
-    $('#dashVcrGroups').textContent = soldGroups('VCR', period) + ' grup';
-
-    var sold = soldItems();
-    $('#dashItems').textContent = sold.length + ' item terjual';
-
-    renderBreakdown('SP', '#spBreakdown');
-    renderBreakdown('VCR', '#vcrBreakdown');
-    renderChart6();
-    renderSold(sold);
-  }
-
-  function renderBreakdown(cat, sel) {
-    var host = $(sel);
-    if (!host) return;
-    var groups = data.catalog[cat] || [];
-    if (!groups.length) {
-      host.innerHTML = '<div class="bd-empty">Belum ada grup.</div>';
-      return;
+    ensureSaleDate();
+    var dateInput = $('#saleDate');
+    if (dateInput) {
+      dateInput.min = period + '-01';
+      dateInput.max = period + '-' + pad(daysInMonth(period));
+      dateInput.value = saleDate;
     }
-    var max = groups.reduce(function (a, g) { return Math.max(a, groupTotal(g, period)); }, 0);
-    if (!max) {
-      host.innerHTML = '<div class="bd-empty">Belum ada penjualan ' + cat + ' bulan ini.</div>';
-      return;
-    }
-    host.innerHTML = groups.map(function (g) {
-      var q = groupTotal(g, period);
-      var pct = Math.round(q / max * 100);
-      return '<div class="bd-row" title="' + esc(g.name + ': ' + num(q)) + '">' +
-        '<span class="bd-op">' + esc(g.name) + '</span>' +
-        '<div class="bd-track"><div class="bd-fill' + (cat === 'VCR' ? ' bd-fill-vcr' : '') +
-        '" style="width:' + pct + '%"></div></div>' +
-        '<span class="bd-val">' + num(q) + '</span>' +
-        '</div>';
-    }).join('');
   }
 
-  function renderChart6() {
-    var host = $('#chart6');
-    if (!host) return;
-    var months = [];
-    for (var i = 5; i >= 0; i--) months.push(shiftMonth(period, -i));
-    var rows = months.map(function (m) {
-      var sp = catTotal('SP', m);
-      var vcr = catTotal('VCR', m);
-      return { m: m, sp: sp, vcr: vcr, total: sp + vcr };
-    });
-    var max = rows.reduce(function (a, r) { return Math.max(a, r.total); }, 0);
-    if (!max) {
-      host.innerHTML = '<div class="chart-empty">Belum ada data 6 bulan terakhir.</div>';
-      return;
-    }
-    host.innerHTML = rows.map(function (r) {
-      var h = Math.max(3, Math.round(r.total / max * 82));
-      var vh = r.total ? Math.round(r.vcr / r.total * h) : 0;
-      var sh = r.total ? h - vh : 0;
-      var title = monthLabel(r.m) + ' · SP ' + r.sp + ' · VCR ' + r.vcr + ' · total ' + r.total;
-      return '<div class="chart-col">' +
-        '<div class="chart-bar" style="height:' + h + 'px" title="' + esc(title) + '">' +
-        '<div class="chart-seg chart-seg-vcr" style="height:' + vh + 'px"></div>' +
-        '<div class="chart-seg chart-seg-sp" style="height:' + sh + 'px"></div>' +
-        '</div>' +
-        '<div class="chart-label"><strong>' + num(r.total) + '</strong>' + esc(monthShort(r.m)) + '</div>' +
-        '</div>';
-    }).join('');
-  }
-
-  function soldItems() {
-    var sold = [];
-    CATS.forEach(function (cat) {
-      data.catalog[cat].forEach(function (g) {
-        g.items.forEach(function (it) {
-          var q = itemQty(period, it.id);
-          if (q > 0) sold.push({ cat: cat, group: g.name, name: it.name, qty: q });
-        });
-      });
-    });
-    sold.sort(function (a, b) {
-      if (b.qty !== a.qty) return b.qty - a.qty;
-      return a.name.localeCompare(b.name);
-    });
-    return sold;
-  }
-
-  function renderSold(sold) {
-    $('#soldCount').textContent = sold.length + ' item';
-    if (!sold.length) {
-      $('#soldList').innerHTML = '<div class="empty">Belum ada item terjual bulan ini.</div>';
-      return;
-    }
-    $('#soldList').innerHTML = sold.slice(0, 40).map(function (s) {
-      return '<div class="sold-row">' +
-        '<span class="group">' + esc(s.cat + ' · ' + s.group) + '</span>' +
-        '<span class="name" title="' + esc(s.name) + '">' + esc(s.name) + '</span>' +
-        '<span class="qty">' + num(s.qty) + '</span>' +
-        '</div>';
-    }).join('');
-  }
-
-  /* ---------------- render: sales ---------------- */
   function groupCardHTML(cat, g) {
     var total = groupTotal(g, period);
     var rows = g.items.length
@@ -736,7 +691,7 @@
 
     return '<div class="card group-card" data-group-card="' + esc(g.id) + '">' +
       '<div class="card-head">' +
-      '<div class="group-title"><h3 title="' + esc(g.name) + '">' + esc(g.name) + '</h3>' +
+      '<div class="group-title"><h3 title="' + esc(groupLabel(cat, g)) + '">' + esc(groupLabel(cat, g)) + '</h3>' +
       '<span class="group-total" data-group-total="' + esc(g.id) + '" data-cat="' + cat + '">' + num(total) + '</span></div>' +
       '<div class="group-actions">' + actions + '</div>' +
       '</div>' +
@@ -751,86 +706,75 @@
   }
 
   function itemRowHTML(cat, g, it) {
-    var q = itemQty(period, it.id);
+    var dq = itemDayQty(period, dayKey(), it.id);
+    var mq = itemQty(period, it.id);
+    var breakdown = itemDateBreakdown(period, it.id);
     return '<div class="item-row">' +
+      '<div class="sale-label">' +
       '<span class="sale-name" title="' + esc(it.name) + '">' + esc(it.name) + '</span>' +
+      '<span class="month-qty" data-month-item="' + esc(it.id) + '" title="' +
+      esc('Total bulan ini' + (breakdown ? ': ' + breakdown : '')) + '"' +
+      (mq > 0 ? '' : ' hidden') + '>' + num(mq) + '</span>' +
+      '</div>' +
       '<div class="row-actions">' +
       '<button type="button" class="mini" data-edit-item="' + esc(it.id) + '" data-cat="' + cat + '" data-group="' + esc(g.id) + '" title="Ubah nama produk">&#9998;</button>' +
       '<button type="button" class="mini is-danger" data-del-item="' + esc(it.id) + '" data-cat="' + cat + '" data-group="' + esc(g.id) + '" title="Hapus produk">&#215;</button>' +
       '</div>' +
-      '<input class="qty" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="9" value="' + (q > 0 ? q : '') + '" placeholder="0" ' +
+      '<input class="qty" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="9" value="' + (dq > 0 ? dq : '') + '" placeholder="0" ' +
       'data-sale-item="' + esc(it.id) + '" data-cat="' + cat + '" aria-label="Qty ' + esc(it.name) + '">' +
       '</div>';
   }
 
   function renderSales() {
-    $('#salesMonthLabel').textContent = monthLabel(period) + ' · masukkan qty terjual';
+    var label = $('#salesMonthLabel');
+    if (label) label.textContent = monthLabel(period) + ' · qty per tanggal';
 
     var spHost = $('#spGroups');
+    if (spHost) {
+      spHost.innerHTML = data.catalog.SP.length
+        ? data.catalog.SP.map(function (g) { return groupCardHTML('SP', g); }).join('')
+        : '<div class="empty card">Belum ada grup SP. Tambah grup di atas.</div>';
+    }
+
     var vcrHost = $('#vcrGroups');
-    spHost.innerHTML = data.catalog.SP.length
-      ? data.catalog.SP.map(function (g) { return groupCardHTML('SP', g); }).join('')
-      : '<div class="empty card">Belum ada grup SP. Tambah grup di atas.</div>';
-    vcrHost.innerHTML = data.catalog.VCR.length
-      ? data.catalog.VCR.map(function (g) { return groupCardHTML('VCR', g); }).join('')
-      : '<div class="empty card">Belum ada grup VCR. Tambah grup di atas.</div>';
+    if (vcrHost) {
+      vcrHost.innerHTML = data.catalog.VCR.length
+        ? data.catalog.VCR.map(function (g) { return groupCardHTML('VCR', g); }).join('')
+        : '<div class="empty card">Belum ada grup VCR. Tambah grup di atas.</div>';
+    }
 
     updateSalesTotals();
     focusPending();
   }
 
   function updateSalesTotals() {
+    var d = dayKey();
     var sp = catTotal('SP', period);
     var vcr = catTotal('VCR', period);
-    $('#salesSpTotal').textContent = num(sp);
-    $('#salesVcrTotal').textContent = num(vcr);
-    $('#salesGrandTotal').textContent = num(sp + vcr);
+
+    var setText = function (sel, val) {
+      var el = $(sel);
+      if (el) el.textContent = num(val);
+    };
+    setText('#salesDayTotal', dayTotal(period, d));
+    setText('#salesSpTotal', sp);
+    setText('#salesVcrTotal', vcr);
+    setText('#salesGrandTotal', sp + vcr);
 
     $$('[data-group-total]').forEach(function (el) {
       var found = findGroup(el.getAttribute('data-cat'), el.getAttribute('data-group-total'));
       el.textContent = num(found ? groupTotal(found.group, period) : 0);
     });
-  }
 
-  /* ---------------- render: stock ---------------- */
-  function stockRowHTML(cat, it) {
-    return '<div class="stock-row">' +
-      '<input class="item-name" type="text" maxlength="80" value="' + esc(it.name) + '" placeholder="Nama item" ' +
-      'data-stock-name="' + esc(it.id) + '" data-cat="' + cat + '" aria-label="Nama item">' +
-      '<input class="qty" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="9" value="' + (qtyNum(it.qty) || '') + '" placeholder="0" ' +
-      'data-stock-qty="' + esc(it.id) + '" data-cat="' + cat + '" aria-label="Qty ' + esc(it.name || 'item') + '">' +
-      '<button type="button" class="mini is-danger" data-del-stock="' + esc(it.id) + '" data-cat="' + cat + '" title="Hapus item">&#215;</button>' +
-      '</div>';
-  }
-
-  function renderStock() {
-    var swatch = { ACC: 'acc', VCR: 'stock-vcr', HP: 'hp' };
-    $('#stockCards').innerHTML = STOCK_CATS.map(function (cat) {
-      var items = data.stock[cat] || [];
-      return '<div class="card" data-stock-card="' + cat + '">' +
-        '<div class="card-head"><h3 class="stock-head-cat"><i class="swatch swatch-' + swatch[cat] + '"></i>' + cat + '</h3>' +
-        '<span class="subtotal" data-stock-sub="' + cat + '">0</span></div>' +
-        '<div class="stock-rows">' +
-        (items.length ? items.map(function (it) { return stockRowHTML(cat, it); }).join('') : '<div class="empty">Belum ada item.</div>') +
-        '</div>' +
-        '<button type="button" class="add-btn" data-add-stock="' + cat + '">+ Tambah item</button>' +
-        '</div>';
-    }).join('');
-    updateStockTotals();
-    focusPending();
-  }
-
-  function updateStockTotals() {
-    var grand = 0;
-    STOCK_CATS.forEach(function (cat) {
-      var t = stockTotal(cat);
-      grand += t;
-      $$('[data-stock-sub="' + cat + '"]').forEach(function (el) { el.textContent = num(t); });
+    $$('[data-month-item]').forEach(function (el) {
+      var id = el.getAttribute('data-month-item');
+      var q = itemQty(period, id);
+      var breakdown = itemDateBreakdown(period, id);
+      el.textContent = num(q);
+      el.title = 'Total bulan ini' + (breakdown ? ': ' + breakdown : '');
+      if (q > 0) el.removeAttribute('hidden');
+      else el.setAttribute('hidden', '');
     });
-    $('#stockAccTotal').textContent = num(stockTotal('ACC'));
-    $('#stockVcrTotal').textContent = num(stockTotal('VCR'));
-    $('#stockHpTotal').textContent = num(stockTotal('HP'));
-    $('#stockGrandTotal').textContent = num(grand);
   }
 
   /* ---------------- render: report ---------------- */
@@ -848,8 +792,7 @@
         if (!items.length) return;
 
         if (!g.flat) {
-          lines.push(g.name + ':');
-          lines.push('');
+          lines.push(groupLabel(cat, g) + ':');
         }
         items.forEach(function (it) {
           var q = itemQty(period, it.id);
@@ -880,8 +823,20 @@
     var it = $('#includeTotals');
     if (so) so.checked = onlySold;
     if (it) it.checked = includeTotals;
-    $('#reportMonthLabel').textContent = monthLabel(period) + ' · siap disalin';
-    $('#reportText').textContent = buildReport();
+
+    var label = $('#reportMonthLabel');
+    if (label) label.textContent = monthLabel(period) + ' · siap disalin';
+
+    var setText = function (sel, val) {
+      var el = $(sel);
+      if (el) el.textContent = num(val);
+    };
+    setText('#reportSpTotal', catTotal('SP', period));
+    setText('#reportVcrTotal', catTotal('VCR', period));
+    setText('#reportGrandTotal', grandTotal(period));
+
+    var pre = $('#reportText');
+    if (pre) pre.textContent = buildReport();
   }
 
   /* ---------------- render: settings ---------------- */
@@ -916,10 +871,8 @@
 
   function renderAll() {
     renderPeriod();
-    renderDash();
     renderSales();
     renderReport();
-    renderStock();
     renderSettings();
   }
 
@@ -930,8 +883,6 @@
     var el = null;
     if (plan.kind === 'sale') {
       el = $('[data-sale-item="' + plan.id + '"]');
-    } else if (plan.kind === 'stock') {
-      el = $('[data-stock-name="' + plan.id + '"]');
     } else if (plan.kind === 'item-form') {
       var form = $('form[data-item-form="' + plan.groupId + '"]');
       if (form) {
@@ -1031,7 +982,7 @@
       toast('Grup ini tetap dan tidak bisa diubah.', 'error');
       return;
     }
-    var name = window.prompt('Nama grup', found.group.name);
+    var name = window.prompt('Nama grup (tanpa awalan ' + (cat === 'SP' ? 'SP' : 'V') + ')', found.group.name);
     if (name === null) return;
     name = String(name).trim();
     if (!name) return;
@@ -1044,6 +995,7 @@
     }
     found.group.name = name.slice(0, 48);
     commitChange(renderSales);
+    renderReport();
     toast('Nama grup diperbarui.', 'ok');
   }
 
@@ -1059,6 +1011,7 @@
     removeSalesFor(g.items.map(function (it) { return it.id; }));
     found.list.splice(found.index, 1);
     commitChange(renderSales);
+    renderReport();
     toast('Grup dihapus.', 'ok');
   }
 
@@ -1078,6 +1031,7 @@
     }
     found.item.name = name.slice(0, 80);
     commitChange(renderSales);
+    renderReport();
     toast('Nama produk diperbarui.', 'ok');
   }
 
@@ -1088,24 +1042,8 @@
     removeSalesFor([id]);
     found.list.splice(found.index, 1);
     commitChange(renderSales);
+    renderReport();
     toast('Produk dihapus.', 'ok');
-  }
-
-  function addStock(cat) {
-    if (!data.stock[cat]) data.stock[cat] = [];
-    var item = { id: uid('stk'), name: '', qty: 0 };
-    data.stock[cat].push(item);
-    pendingFocus = { kind: 'stock', id: item.id };
-    commitChange(renderStock);
-  }
-
-  function deleteStock(cat, id) {
-    var found = findStock(cat, id);
-    if (!found) return;
-    if (!window.confirm('Hapus item "' + (found.item.name || 'tanpa nama') + '" dari stok ' + cat + '?')) return;
-    found.list.splice(found.index, 1);
-    commitChange(renderStock);
-    toast('Item dihapus.', 'ok');
   }
 
   function switchTab(name) {
@@ -1117,12 +1055,10 @@
       p.classList.toggle('active', p.id === 'tab-' + name);
     });
     var bar = $('#periodBar');
-    if (bar) bar.hidden = !(name === 'dash' || name === 'sales' || name === 'report');
+    if (bar) bar.hidden = (name === 'settings');
 
-    if (name === 'dash') renderDash();
     if (name === 'sales') renderSales();
     if (name === 'report') renderReport();
-    if (name === 'stock') renderStock();
     if (name === 'settings') renderSettings();
     try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {}
   }
@@ -1174,7 +1110,7 @@
       owner: $('#cfgOwner').value.trim(),
       repo: $('#cfgRepo').value.trim(),
       branch: $('#cfgBranch').value.trim() || 'main',
-      path: $('#cfgPath').value.trim() || 'data.json'
+      path: $('#cfgPath').value.trim() || 'data-v4.json'
     };
     if (!next.owner || !next.repo) {
       toast('Owner dan repo wajib diisi.', 'error');
@@ -1286,10 +1222,6 @@
   }
 
   /* ---------------- events ---------------- */
-  function hideAllForms() {
-    $$('form[data-group-form], form[data-item-form]').forEach(function (f) { f.hidden = true; });
-  }
-
   function bindEvents() {
     $('#tabs').addEventListener('click', function (e) {
       var btn = e.target.closest('[data-tab]');
@@ -1297,7 +1229,6 @@
     });
 
     $('#btnSettings').addEventListener('click', function () { switchTab('settings'); });
-    $('#btnDashReport').addEventListener('click', function () { switchTab('report'); });
     $('#btnSalesReport').addEventListener('click', function () { switchTab('report'); });
 
     $('#btnPrevMonth').addEventListener('click', function () {
@@ -1310,6 +1241,7 @@
     });
     $('#btnThisMonth').addEventListener('click', function () {
       period = currentMonth();
+      saleDate = todayISO();
       renderAll();
     });
     $('#monthPicker').addEventListener('change', function () {
@@ -1317,6 +1249,25 @@
       if (!validMonth(v)) return;
       period = v;
       renderAll();
+    });
+
+    $('#saleDate').addEventListener('change', function () {
+      var v = this.value;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
+      saleDate = v;
+      if (v.slice(0, 7) !== period) {
+        period = v.slice(0, 7);
+        renderAll();
+      } else {
+        renderSales();
+      }
+    });
+
+    $('#btnSaleToday').addEventListener('click', function () {
+      period = currentMonth();
+      saleDate = todayISO();
+      renderAll();
+      toast('Kembali ke tanggal hari ini.', 'ok');
     });
 
     document.addEventListener('click', function (e) {
@@ -1351,15 +1302,7 @@
       if (editItemBtn) { editItem(editItemBtn.getAttribute('data-edit-item')); return; }
 
       var delItemBtn = e.target.closest('[data-del-item]');
-      if (delItemBtn) { deleteItem(delItemBtn.getAttribute('data-del-item')); return; }
-
-      var addStockBtn = e.target.closest('[data-add-stock]');
-      if (addStockBtn) { addStock(addStockBtn.getAttribute('data-add-stock')); return; }
-
-      var delStockBtn = e.target.closest('[data-del-stock]');
-      if (delStockBtn) {
-        deleteStock(delStockBtn.getAttribute('data-cat'), delStockBtn.getAttribute('data-del-stock'));
-      }
+      if (delItemBtn) { deleteItem(delItemBtn.getAttribute('data-del-item')); }
     });
 
     document.addEventListener('submit', function (e) {
@@ -1375,6 +1318,7 @@
           groupForm.reset();
           pendingFocus = { kind: 'item-form', groupId: g.id };
           commitChange(renderSales);
+          renderReport();
           toast('Grup ditambahkan. Sekarang tambah produknya.', 'ok');
         } else {
           input.focus();
@@ -1394,6 +1338,7 @@
           itemForm.reset();
           pendingFocus = { kind: 'sale', id: item.id };
           commitChange(renderSales);
+          renderReport();
           toast('Produk ditambahkan.', 'ok');
         } else {
           itemInput.focus();
@@ -1403,31 +1348,13 @@
 
     document.addEventListener('input', function (e) {
       var el = e.target;
+      if (!el.matches || !el.matches('[data-sale-item]')) return;
 
-      if (el.matches('[data-sale-item]')) {
-        var clean = digits(el.value);
-        if (el.value !== clean) el.value = clean;
-        setSale(period, el.getAttribute('data-sale-item'), qtyNum(clean));
-        updateSalesTotals();
-        commitChange();
-        return;
-      }
-
-      if (el.matches('[data-stock-qty]')) {
-        var cleanQ = digits(el.value);
-        if (el.value !== cleanQ) el.value = cleanQ;
-        var found = findStock(el.getAttribute('data-cat'), el.getAttribute('data-stock-qty'));
-        if (found) found.item.qty = qtyNum(cleanQ);
-        updateStockTotals();
-        commitChange();
-        return;
-      }
-
-      if (el.matches('[data-stock-name]')) {
-        var foundName = findStock(el.getAttribute('data-cat'), el.getAttribute('data-stock-name'));
-        if (foundName) foundName.item.name = el.value.slice(0, 80);
-        commitChange();
-      }
+      var clean = digits(el.value);
+      if (el.value !== clean) el.value = clean;
+      setSale(period, dayKey(), el.getAttribute('data-sale-item'), qtyNum(clean));
+      updateSalesTotals();
+      commitChange();
     });
 
     document.addEventListener('change', function (e) {
@@ -1436,10 +1363,10 @@
         var found = findGroup(flat.getAttribute('data-cat'), flat.getAttribute('data-group-flat'));
         if (found) {
           found.group.flat = flat.checked;
-          commitChange(renderReport);
+          commitChange();
+          renderReport();
           toast(flat.checked ? 'Judul grup disembunyikan di laporan.' : 'Judul grup ditampilkan di laporan.', 'ok');
         }
-        return;
       }
     });
 
@@ -1454,35 +1381,17 @@
         var next = e.shiftKey ? sales[idx - 1] : sales[idx + 1];
         if (next) { next.focus(); next.select(); }
         else { el.blur(); }
-        return;
-      }
-
-      if (el.matches('[data-stock-name]')) {
-        e.preventDefault();
-        var row = el.closest('.stock-row');
-        var q = row && row.querySelector('[data-stock-qty]');
-        if (q) { q.focus(); q.select(); }
-        return;
-      }
-
-      if (el.matches('[data-stock-qty]')) {
-        e.preventDefault();
-        var qtys = $$('#tab-stock [data-stock-qty]');
-        var qi = qtys.indexOf(el);
-        var qn = e.shiftKey ? qtys[qi - 1] : qtys[qi + 1];
-        if (qn) { qn.focus(); qn.select(); }
-        else { el.blur(); }
       }
     });
 
     document.addEventListener('focusin', function (e) {
-      if (e.target.matches('[data-sale-item], [data-stock-qty]') && e.target.value) {
+      if (e.target.matches('[data-sale-item]') && e.target.value) {
         e.target.select();
       }
     });
 
     document.addEventListener('blur', function (e) {
-      if (e.target.matches && e.target.matches('[data-sale-item], [data-stock-qty]') && qtyNum(e.target.value) === 0) {
+      if (e.target.matches && e.target.matches('[data-sale-item]') && qtyNum(e.target.value) === 0) {
         e.target.value = '';
       }
     }, true);
@@ -1504,7 +1413,8 @@
     $('#btnSaveBranch').addEventListener('click', function () {
       var name = $('#cfgBranchName').value.trim().slice(0, 40) || 'HMCRG';
       data.branch = name;
-      commitChange(renderReport);
+      commitChange();
+      renderReport();
       renderSettingsStatus();
       toast('Nama cabang disimpan.', 'ok');
     });
