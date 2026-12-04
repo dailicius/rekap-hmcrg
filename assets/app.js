@@ -9,7 +9,9 @@
   var CATS = ['SP', 'VCR'];
   var MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-  var APP_VERSION = '3.0.0';
+  var MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+    'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  var APP_VERSION = '3.1.0';
 
   var DEFAULT_CFG = {
     owner: 'dailicius',
@@ -573,14 +575,26 @@
 
   function grandTotal(m) { return catTotal('SP', m) + catTotal('VCR', m); }
 
-  function itemDateBreakdown(m, id) {
+  function itemEntries(m, id) {
     var days = monthSales(m);
-    var parts = [];
+    var out = [];
     Object.keys(days).sort().forEach(function (d) {
       var q = qtyNum(days[d][id]);
-      if (q > 0) parts.push(Number(d) + ': ' + q);
+      if (q > 0) out.push({ day: d, qty: q });
     });
-    return parts.join(' · ');
+    return out;
+  }
+
+  function itemDateBreakdown(m, id) {
+    return itemEntries(m, id).map(function (e) {
+      return Number(e.day) + ': ' + e.qty;
+    }).join(' · ');
+  }
+
+  function dayLabel(day) {
+    var p = String(period).split('-');
+    var mo = Number(p[1]) - 1;
+    return Number(day) + ' ' + (MONTHS_SHORT[mo] || '');
   }
 
   function groupDayTotal(group, m, d) {
@@ -705,11 +719,23 @@
       '</div>';
   }
 
+  function historyHTML(id) {
+    return itemEntries(period, id).map(function (e) {
+      return '<span class="sale-chip">' +
+        '<span class="sale-chip-date">' + esc(dayLabel(e.day)) + '</span>' +
+        '<span class="sale-chip-qty">' + num(e.qty) + '</span>' +
+        '<button type="button" class="chip-x" data-del-entry="' + esc(id) + '" data-day="' + esc(e.day) +
+        '" title="Hapus entri ' + esc(dayLabel(e.day)) + '">&times;</button>' +
+        '</span>';
+    }).join('');
+  }
+
   function itemRowHTML(cat, g, it) {
     var dq = itemDayQty(period, dayKey(), it.id);
     var mq = itemQty(period, it.id);
     var breakdown = itemDateBreakdown(period, it.id);
-    return '<div class="item-row">' +
+    return '<div class="item-block" data-item-block="' + esc(it.id) + '">' +
+      '<div class="item-row">' +
       '<div class="sale-label">' +
       '<span class="sale-name" title="' + esc(it.name) + '">' + esc(it.name) + '</span>' +
       '<span class="month-qty" data-month-item="' + esc(it.id) + '" title="' +
@@ -722,6 +748,9 @@
       '</div>' +
       '<input class="qty" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="9" value="' + (dq > 0 ? dq : '') + '" placeholder="0" ' +
       'data-sale-item="' + esc(it.id) + '" data-cat="' + cat + '" aria-label="Qty ' + esc(it.name) + '">' +
+      '</div>' +
+      '<div class="sale-history" data-history-for="' + esc(it.id) + '"' + (mq > 0 ? '' : ' hidden') + '>' +
+      historyHTML(it.id) + '</div>' +
       '</div>';
   }
 
@@ -773,6 +802,14 @@
       el.textContent = num(q);
       el.title = 'Total bulan ini' + (breakdown ? ': ' + breakdown : '');
       if (q > 0) el.removeAttribute('hidden');
+      else el.setAttribute('hidden', '');
+    });
+
+    $$('[data-history-for]').forEach(function (el) {
+      var id = el.getAttribute('data-history-for');
+      var entries = itemEntries(period, id);
+      el.innerHTML = historyHTML(id);
+      if (entries.length) el.removeAttribute('hidden');
       else el.setAttribute('hidden', '');
     });
   }
@@ -1046,6 +1083,17 @@
     toast('Produk dihapus.', 'ok');
   }
 
+  function deleteSaleEntry(id, day) {
+    var rec = data.sales[period] && data.sales[period][day];
+    if (!rec || !rec[id]) return;
+    delete rec[id];
+    if (!Object.keys(rec).length) delete data.sales[period][day];
+    if (!Object.keys(data.sales[period]).length) delete data.sales[period];
+    commitChange(renderSales);
+    renderReport();
+    toast('Entri ' + dayLabel(day) + ' dihapus.', 'ok');
+  }
+
   function switchTab(name) {
     tab = name;
     $$('#tabs .tab').forEach(function (b) {
@@ -1302,7 +1350,12 @@
       if (editItemBtn) { editItem(editItemBtn.getAttribute('data-edit-item')); return; }
 
       var delItemBtn = e.target.closest('[data-del-item]');
-      if (delItemBtn) { deleteItem(delItemBtn.getAttribute('data-del-item')); }
+      if (delItemBtn) { deleteItem(delItemBtn.getAttribute('data-del-item')); return; }
+
+      var delEntryBtn = e.target.closest('[data-del-entry]');
+      if (delEntryBtn) {
+        deleteSaleEntry(delEntryBtn.getAttribute('data-del-entry'), delEntryBtn.getAttribute('data-day'));
+      }
     });
 
     document.addEventListener('submit', function (e) {

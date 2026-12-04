@@ -24,8 +24,9 @@ Tidak ada lagi halaman stok ACC/HP atau dashboard terpisah.
 3. Tab **Penjualan** → pilih **tanggal**.
 4. Tambah produk di dalam grup, lalu isi qty untuk tanggal itu. Tekan
    **Enter** untuk pindah ke kolom qty berikutnya.
-5. Ganti tanggal untuk mengisi penjualan hari lain. Angka tiap tanggal
-   dijumlah menjadi total bulan.
+5. Ganti tanggal untuk mengisi penjualan hari lain. Setiap tanggal yang
+   diisi muncul sebagai chip riwayat di bawah produk, dan bisa dihapus
+   per tanggal. Angka tiap tanggal dijumlah menjadi total bulan.
 6. Tab **Laporan** → salin teks laporan.
 
 Tanpa token, aplikasi tetap berjalan dan menyimpan data di browser

@@ -7,7 +7,7 @@
   <meta name="description" content="Rekap penjualan bulanan SP & VCR — HMCRG.">
   <meta name="theme-color" content="#f6f7f4">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/styles.css?v=4">
+  <link rel="stylesheet" href="assets/styles.css?v=5">
 </head>
 <body>
   <header class="topbar">
@@ -84,7 +84,7 @@
       <div class="page-head">
         <div>
           <h2>Penjualan</h2>
-          <p id="salesMonthLabel">Masukkan qty per tanggal. Hanya angka.</p>
+          <p id="salesMonthLabel">Isi qty untuk tanggal yang dipilih. Ganti tanggal untuk menambah entri lagi.</p>
         </div>
         <div class="head-actions">
           <button type="button" class="btn btn-ghost" id="btnSalesReport">Lihat laporan</button>
@@ -97,7 +97,7 @@
           <input type="date" id="saleDate">
         </label>
         <button type="button" class="btn btn-ghost btn-sm" id="btnSaleToday">Hari ini</button>
-        <span class="date-note">Qty yang diisi masuk ke tanggal ini. Total bulan dijumlah otomatis.</span>
+        <span class="date-note">Qty masuk ke tanggal ini. Ganti tanggal untuk entri berikutnya; total bulan dijumlah otomatis.</span>
       </div>
 
       <div class="stat-strip">
@@ -137,7 +137,7 @@
       </form>
       <div class="group-grid" id="vcrGroups"></div>
 
-      <p class="key-hint">Tekan <kbd>Enter</kbd> untuk pindah ke kolom qty berikutnya. Ganti tanggal untuk mengisi penjualan hari lain.</p>
+      <p class="key-hint">Tekan <kbd>Enter</kbd> untuk pindah ke kolom qty berikutnya. Ganti tanggal untuk menambah entri lagi; semua tanggal dijumlah otomatis.</p>
     </section>
 
     <!-- PENGATURAN -->
@@ -224,12 +224,12 @@
         <p class="hint">Jangan pakai token yang punya akses ke semua repo. Token ini setara kunci database.</p>
       </div>
 
-      <p class="app-foot">Rekap HMCRG · v<span id="appVersion">3.0.0</span> · data milik HM Caringin</p>
+      <p class="app-foot">Rekap HMCRG · v<span id="appVersion">3.1.0</span> · data milik HM Caringin</p>
     </section>
   </main>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="assets/app.js?v=6"></script>
+  <script src="assets/app.js?v=7"></script>
 </body>
 </html>
