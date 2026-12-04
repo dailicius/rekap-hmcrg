@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Rekap HMCRG</title>
-  <meta name="description" content="Rekap penjualan VCR & SP dan stok ACC, VCR, HP — HMCRG.">
+  <meta name="description" content="Rekap penjualan bulanan SP & VCR dan stok ACC, VCR, HP — HMCRG.">
   <meta name="theme-color" content="#f6f7f4">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/styles.css?v=1">
+  <link rel="stylesheet" href="assets/styles.css?v=2">
 </head>
 <body>
   <header class="topbar">
@@ -16,7 +16,7 @@
         <div class="brand-mark" aria-hidden="true">R</div>
         <div class="brand-text">
           <h1>Rekap HMCRG</h1>
-          <p>Penjualan VCR &amp; SP · Stok ACC/VCR/HP</p>
+          <p>Penjualan bulanan SP &amp; VCR · stok ACC/VCR/HP</p>
         </div>
       </div>
       <div class="top-actions">
@@ -31,9 +31,21 @@
   <nav class="tabs" id="tabs" aria-label="Menu utama">
     <button type="button" class="tab active" data-tab="dash">Dashboard</button>
     <button type="button" class="tab" data-tab="sales">Penjualan</button>
+    <button type="button" class="tab" data-tab="report">Laporan</button>
     <button type="button" class="tab" data-tab="stock">Stok</button>
     <button type="button" class="tab" data-tab="settings">Pengaturan</button>
   </nav>
+
+  <div class="period-bar" id="periodBar">
+    <button type="button" class="period-nav" id="btnPrevMonth" aria-label="Bulan sebelumnya">&#8249;</button>
+    <label class="period-picker">
+      <span>Periode</span>
+      <input type="month" id="monthPicker">
+    </label>
+    <button type="button" class="period-nav" id="btnNextMonth" aria-label="Bulan berikutnya">&#8250;</button>
+    <button type="button" class="btn btn-ghost btn-sm" id="btnThisMonth">Bulan ini</button>
+    <span class="period-label" id="periodLabel"></span>
+  </div>
 
   <main class="wrap">
     <!-- DASHBOARD -->
@@ -41,71 +53,60 @@
       <div class="page-head">
         <div>
           <h2>Dashboard</h2>
-          <p id="dashDate">Ringkasan hari ini</p>
+          <p id="dashMonth">Ringkasan bulan ini</p>
         </div>
-        <button type="button" class="btn btn-ghost" id="btnDashRefresh">
-          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 5V2L7 6l5 4V7a5 5 0 1 1-4.9 6h-2A7 7 0 1 0 12 5Z"/></svg>
-          Muat ulang
-        </button>
+        <div class="head-actions">
+          <button type="button" class="btn btn-ghost" id="btnDashReport">Lihat laporan</button>
+        </div>
       </div>
 
       <div class="stat-grid">
         <div class="stat stat-hero">
-          <span class="stat-label">Total penjualan hari ini</span>
+          <span class="stat-label">Total penjualan bulan ini</span>
           <strong class="stat-value" id="dashTotal">0</strong>
-          <span class="stat-sub">VCR + SP · qty</span>
-        </div>
-        <div class="stat">
-          <span class="stat-label"><i class="swatch swatch-vcr"></i>VCR</span>
-          <strong class="stat-value" id="dashVcr">0</strong>
-          <span class="stat-sub" id="dashVcrTypes">0 jenis</span>
+          <span class="stat-sub" id="dashItems">SP + VCR · qty</span>
         </div>
         <div class="stat">
           <span class="stat-label"><i class="swatch swatch-sp"></i>SP</span>
           <strong class="stat-value" id="dashSp">0</strong>
-          <span class="stat-sub" id="dashSpTypes">0 jenis</span>
+          <span class="stat-sub" id="dashSpGroups">0 grup</span>
         </div>
-      </div>
-
-      <div class="stat-grid stat-grid-3">
-        <div class="stat stat-stock">
-          <span class="stat-label"><i class="swatch swatch-acc"></i>Stok ACC</span>
-          <strong class="stat-value" id="dashStockAcc">0</strong>
-          <span class="stat-sub" id="dashStockAccItems">0 item</span>
-        </div>
-        <div class="stat stat-stock">
-          <span class="stat-label"><i class="swatch swatch-stock-vcr"></i>Stok VCR</span>
-          <strong class="stat-value" id="dashStockVcr">0</strong>
-          <span class="stat-sub" id="dashStockVcrItems">0 item</span>
-        </div>
-        <div class="stat stat-stock">
-          <span class="stat-label"><i class="swatch swatch-hp"></i>Stok HP</span>
-          <strong class="stat-value" id="dashStockHp">0</strong>
-          <span class="stat-sub" id="dashStockHpItems">0 item</span>
+        <div class="stat">
+          <span class="stat-label"><i class="swatch swatch-vcr"></i>VCR</span>
+          <strong class="stat-value" id="dashVcr">0</strong>
+          <span class="stat-sub" id="dashVcrGroups">0 grup</span>
         </div>
       </div>
 
       <div class="grid-2">
         <div class="card">
           <div class="card-head">
-            <h3>Penjualan SP per operator</h3>
-            <span class="card-note">hari ini</span>
+            <h3><span class="tag tag-sp">SP</span> Per grup</h3>
+            <span class="card-note">bulan ini</span>
           </div>
           <div class="breakdown" id="spBreakdown"></div>
         </div>
         <div class="card">
           <div class="card-head">
-            <h3>7 hari terakhir</h3>
-            <span class="legend"><i class="swatch swatch-vcr"></i>VCR <i class="swatch swatch-sp"></i>SP</span>
+            <h3>6 bulan terakhir</h3>
+            <span class="legend"><i class="swatch swatch-sp"></i>SP <i class="swatch swatch-vcr"></i>VCR</span>
           </div>
-          <div class="chart" id="chart7"></div>
+          <div class="chart" id="chart6"></div>
         </div>
       </div>
 
       <div class="card">
         <div class="card-head">
-          <h3>Jenis terjual hari ini</h3>
-          <span class="card-note" id="soldCount">0 jenis</span>
+          <h3><span class="tag tag-vcr">VCR</span> Per grup</h3>
+          <span class="card-note">bulan ini</span>
+        </div>
+        <div class="breakdown" id="vcrBreakdown"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Item terjual</h3>
+          <span class="card-note" id="soldCount">0 item</span>
         </div>
         <div class="sold-list" id="soldList"></div>
       </div>
@@ -116,39 +117,77 @@
       <div class="page-head">
         <div>
           <h2>Penjualan</h2>
-          <p>Masukkan qty terjual. Hanya angka.</p>
+          <p id="salesMonthLabel">Masukkan qty terjual. Hanya angka.</p>
         </div>
-        <div class="date-controls">
-          <input type="date" id="salesDate" aria-label="Tanggal penjualan">
-          <button type="button" class="btn btn-ghost" id="btnToday">Hari ini</button>
+        <div class="head-actions">
+          <button type="button" class="btn btn-ghost" id="btnSalesReport">Lihat laporan</button>
         </div>
       </div>
 
       <div class="stat-strip">
-        <div><span>VCR</span><strong id="salesVcrTotal">0</strong></div>
         <div><span>SP</span><strong id="salesSpTotal">0</strong></div>
+        <div><span>VCR</span><strong id="salesVcrTotal">0</strong></div>
         <div class="strip-total"><span>Total</span><strong id="salesGrandTotal">0</strong></div>
       </div>
 
-      <div class="card sales-card">
-        <div class="card-head">
-          <h3><span class="tag tag-vcr">VCR</span> Penjualan VCR</h3>
-          <span class="subtotal" data-sub="VCR">0</span>
+      <div class="section-title section-title-row">
+        <div>
+          <h3><span class="tag tag-sp">SP</span> Produk SP</h3>
+          <p>Grup operator / paket, lalu isi qty tiap produk.</p>
         </div>
-        <div class="type-rows" id="vcrRows"></div>
-        <button type="button" class="add-btn" data-add-jenis="VCR">+ Tambah jenis</button>
-        <form class="add-form" data-form="VCR" hidden>
-          <input type="text" maxlength="28" placeholder="Nama jenis baru" aria-label="Nama jenis VCR">
-          <button type="submit" class="btn btn-primary btn-sm">Tambah</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-cancel-add>Batal</button>
-        </form>
+        <button type="button" class="btn btn-ghost btn-sm" data-add-group="SP">+ Tambah grup</button>
+      </div>
+      <form class="add-form group-add-form" data-group-form="SP" hidden>
+        <input type="text" maxlength="48" placeholder="Nama grup baru, mis. AIGO" aria-label="Nama grup SP">
+        <label class="inline-check"><input type="checkbox" data-flat-input> Tanpa judul di laporan</label>
+        <button type="submit" class="btn btn-primary btn-sm">Simpan</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-cancel-group>Batal</button>
+      </form>
+      <div class="group-grid" id="spGroups"></div>
+
+      <div class="section-title section-title-row">
+        <div>
+          <h3><span class="tag tag-vcr">VCR</span> Produk VCR</h3>
+          <p>Voucher / VCR yang terjual bulan ini.</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" data-add-group="VCR">+ Tambah grup</button>
+      </div>
+      <form class="add-form group-add-form" data-group-form="VCR" hidden>
+        <input type="text" maxlength="48" placeholder="Nama grup baru" aria-label="Nama grup VCR">
+        <label class="inline-check"><input type="checkbox" data-flat-input> Tanpa judul di laporan</label>
+        <button type="submit" class="btn btn-primary btn-sm">Simpan</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-cancel-group>Batal</button>
+      </form>
+      <div class="group-grid" id="vcrGroups"></div>
+
+      <p class="key-hint">Tekan <kbd>Enter</kbd> untuk pindah ke kolom qty berikutnya. Data tersimpan otomatis.</p>
+    </section>
+
+    <!-- LAPORAN -->
+    <section class="tab-panel" id="tab-report">
+      <div class="page-head">
+        <div>
+          <h2>Laporan</h2>
+          <p id="reportMonthLabel">Format siap salin</p>
+        </div>
+        <div class="head-actions">
+          <button type="button" class="btn btn-primary" id="btnCopyReport">Salin laporan</button>
+        </div>
       </div>
 
-      <div class="section-title">
-        <h3>Penjualan SP</h3>
-        <p>IM3 · TRI · XL · AXIS · BYU · SMART</p>
+      <div class="card">
+        <div class="report-toolbar">
+          <label class="toggle"><input type="checkbox" id="onlySold"> Hanya yang terjual</label>
+          <label class="toggle"><input type="checkbox" id="includeTotals"> Sertakan total</label>
+          <span class="card-note">teks di bawah siap ditempel</span>
+        </div>
+        <pre class="report-pre" id="reportText"></pre>
+        <div class="btn-row">
+          <button type="button" class="btn" id="btnDownloadReport">Unduh .txt</button>
+          <button type="button" class="btn" id="btnCopyReport2">Salin laporan</button>
+        </div>
+        <p class="hint">Tempel ke WhatsApp, catatan, atau Excel. Nama cabang bisa diubah di Pengaturan.</p>
       </div>
-      <div class="sp-grid" id="spCards"></div>
     </section>
 
     <!-- STOK -->
@@ -175,8 +214,22 @@
       <div class="page-head">
         <div>
           <h2>Pengaturan</h2>
-          <p>Hubungkan ke repo GitHub yang dipakai sebagai database.</p>
+          <p>Koneksi database GitHub dan identitas laporan.</p>
         </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>Identitas laporan</h3></div>
+        <div class="settings-grid">
+          <label class="field">
+            <span>Cabang</span>
+            <input type="text" id="cfgBranchName" maxlength="40" placeholder="HMCRG">
+          </label>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn" id="btnSaveBranch">Simpan cabang</button>
+        </div>
+        <p class="hint">Dipakai di baris <code>Cabang: …</code> pada laporan.</p>
       </div>
 
       <div class="card">
@@ -240,12 +293,12 @@
         <p class="hint">Jangan pakai token yang punya akses ke semua repo. Token ini setara kunci database.</p>
       </div>
 
-      <p class="app-foot">Rekap HMCRG · v<span id="appVersion">1.0.0</span> · data milik HM Caringin</p>
+      <p class="app-foot">Rekap HMCRG · v<span id="appVersion">2.0.0</span> · data milik HM Caringin</p>
     </section>
   </main>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="assets/app.js?v=2"></script>
+  <script src="assets/app.js?v=3"></script>
 </body>
 </html>

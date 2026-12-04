@@ -1,8 +1,8 @@
 # Rekap HMCRG
 
-Web rekap penjualan **VCR & SP** dan stok **ACC, VCR, HP** untuk HM Caringin.
-Minimalis, tanpa framework, tanpa CDN. Data disimpan di repo GitHub private
-sebagai satu file JSON.
+Web rekap **bulanan** penjualan **SP & VCR** dan stok **ACC, VCR, HP** untuk
+HM Caringin. Minimalis, tanpa framework, tanpa CDN. Data disimpan di repo
+GitHub private sebagai satu file JSON.
 
 - **Aplikasi:** https://dailicius.github.io/rekap-hmcrg/
 - **Database:** repo private `dailicius/rekap-hmcrg-data` → `data.json`
@@ -10,53 +10,98 @@ sebagai satu file JSON.
 ## Cara pakai
 
 1. Buka aplikasi.
-2. Tab **Pengaturan** → isi token GitHub (fine-grained, hanya repo data,
-   permission **Contents: Read and write**).
-3. Klik **Simpan & hubungkan**.
-4. Mulai isi di tab **Penjualan** dan **Stok**.
+2. Pilih **periode bulan** di bar atas.
+3. Tab **Penjualan** → isi qty tiap produk. Tekan **Enter** untuk pindah ke
+   kolom qty berikutnya.
+4. Tab **Laporan** → salin teks laporan (formatnya sama seperti laporan
+   bulanan manual).
+5. Tab **Stok** → isi stok ACC / VCR / HP per item.
+6. Tab **Pengaturan** → tempel token GitHub supaya data tersimpan ke repo
+   data dan bisa dipakai dari perangkat lain.
 
 Tanpa token, aplikasi tetap berjalan dan menyimpan data di browser
 (`localStorage`). Data baru dikirim ke GitHub setelah terhubung.
 
-## Struktur data
+## Model data
 
 ```json
 {
-  "version": 1,
-  "updatedAt": "2026-12-03T02:00:00.000Z",
-  "types": {
-    "VCR": [{ "id": "vcr-reg", "name": "Reguler" }],
-    "SP": {
-      "IM3": [{ "id": "sp-im3-reg", "name": "Reguler" }],
-      "TRI": [], "XL": [], "AXIS": [], "BYU": [], "SMART": []
-    }
+  "version": 2,
+  "updatedAt": "2026-12-04T07:00:00.000Z",
+  "catalog": {
+    "SP": [
+      {
+        "id": "sp-im3-3",
+        "name": "IM3 3",
+        "flat": false,
+        "items": [{ "id": "sp-im3-3-01", "name": "VOC IM3 2.5/5" }]
+      }
+    ],
+    "VCR": [
+      {
+        "id": "vcr-vcr",
+        "name": "VCR",
+        "flat": true,
+        "items": [{ "id": "vcr-vcr-01", "name": "V KOSONG TRI" }]
+      }
+    ]
   },
   "sales": {
-    "2026-12-03": {
-      "VCR": { "vcr-reg": 12 },
-      "SP": { "sp-im3-reg": 5 }
-    }
+    "2026-12": { "sp-im3-3-01": 5, "vcr-vcr-01": 2 }
   },
   "stock": {
-    "ACC": [{ "id": "it-...", "name": "Contoh item", "qty": 10 }],
+    "ACC": [{ "id": "stk-...", "name": "Contoh item", "qty": 10 }],
     "VCR": [],
     "HP": []
-  }
+  },
+  "branch": "HMCRG"
 }
 ```
 
-- `types.SP` selalu berisi enam operator: IM3, TRI, XL, AXIS, BYU, SMART.
-- Setiap operator bisa punya banyak jenis (mis. BYU UNLI, BYU 3).
-- `sales` menyimpan qty per tanggal per id jenis.
-- `stock` menyimpan item per kategori.
+- `catalog.SP` / `catalog.VCR` berisi grup. Tiap grup punya produk.
+- `flat: true` membuat **judul grup tidak dicetak** di laporan; produknya
+  langsung tampil seperti contoh laporan (mis. AXIS, AIGO, TSEL, SMART).
+- `sales` menyimpan qty per **bulan** per id produk.
+- Menghapus produk/grup juga menghapus qty-nya di semua bulan.
+- `branch` dipakai pada baris `Cabang: …` di laporan.
+
+## Format laporan
+
+```
+Laporan perhitungan penjualan produk bulan Desember 2026
+Cabang: HMCRG
+
+IM3 3:
+
+VOC IM3 2.5/5: 5
+VOC FU 5.5:
+
+AXIS 3GB: 2
+AXIS 4,5:
+```
+
+- Default **tanpa total** agar sama seperti contoh. Ada opsi
+  **Sertakan total**.
+- Opsi **Hanya yang terjual** menyembunyikan produk dengan qty 0.
+- Laporan bisa disalin atau diunduh sebagai `.txt`.
+
+## Katalog awal
+
+Grup SP: `IM3 3`, `XL 3/30`, `AXIS`, `AIGO`, `TSEL`, `SP BYU 3`,
+`SP HAPPY 3`, `SMART`, `Lain-lain`. Grup VCR: `VCR`.
+
+Semua grup dan produk bisa ditambah, diubah namanya, atau dihapus. Pada form
+tambah grup ada opsi **Tanpa judul di laporan**; opsi ini juga bisa diubah
+kapan saja lewat checkbox `flat` di kartu grup.
 
 ## Keamanan
 
 - Token **hanya** disimpan di `localStorage` browser, tidak pernah ditulis ke
   repo atau dikirim ke server lain selain `api.github.com`.
-- Gunakan fine-grained token yang dibatasi ke repo data saja.
-- Jika token bocor, revoke di GitHub → token baru → tempel ulang di Pengaturan.
-- Aplikasi ini publik, tetapi data tetap private karena repo data private dan
+- Gunakan fine-grained token yang dibatasi ke repo data saja, permission
+  **Contents: Read and write**.
+- Jika token bocor: revoke di GitHub → buat token baru → tempel ulang.
+- Aplikasi publik, tetapi data tetap private karena repo data private dan
   butuh token untuk membaca/menulis.
 
 ## Pengembangan

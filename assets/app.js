@@ -1,29 +1,25 @@
-/* Rekap HMCRG — vanilla JS, tanpa dependensi */
+/* Rekap HMCRG — rekap bulanan SP/VCR, stok ACC/VCR/HP. Tanpa dependensi. */
 (function () {
   'use strict';
 
-  var LS_DATA = 'rekap_hmcrg_data_v1';
+  var LS_DATA = 'rekap_hmcrg_data_v2';
   var LS_CFG = 'rekap_hmcrg_cfg_v1';
   var LS_TOKEN = 'rekap_hmcrg_token_v1';
-  var OPS = ['IM3', 'TRI', 'XL', 'AXIS', 'BYU', 'SMART'];
+
   var STOCK_CATS = ['ACC', 'VCR', 'HP'];
-  var APP_VERSION = '1.0.0';
+  var CATS = ['SP', 'VCR'];
+  var MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  var MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+    'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  var APP_VERSION = '2.0.0';
+
   var DEFAULT_CFG = {
     owner: 'dailicius',
     repo: 'rekap-hmcrg-data',
     branch: 'main',
     path: 'data.json'
   };
-
-  var data, cfg, token;
-  var tab = 'dash';
-  var salesDate = todayISO();
-  var hasLocalData = false;
-  var saveTimer = null;
-  var saving = false;
-  var pendingFocus = null;
-  var connInfo = '';
-  var toastTimer = null;
 
   /* ---------------- util ---------------- */
   function $(sel, root) { return (root || document).querySelector(sel); }
@@ -55,29 +51,37 @@
 
   function pad(n) { return n < 10 ? '0' + n : '' + n; }
 
-  function todayISO() {
+  function currentMonth() {
     var d = new Date();
-    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1);
   }
 
-  function dateFromISO(iso) {
-    var p = String(iso).split('-');
-    return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+  function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+
+  function monthToDate(m) {
+    var p = String(m).split('-');
+    return new Date(Number(p[0]), Number(p[1]) - 1, 1);
   }
 
-  function fmtDate(iso) {
-    try {
-      return dateFromISO(iso).toLocaleDateString('id-ID', {
-        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
-      });
-    } catch (e) { return iso; }
+  function monthLabel(m) {
+    var p = String(m).split('-');
+    var mo = Number(p[1]) - 1;
+    return (MONTHS[mo] || '') + ' ' + p[0];
   }
 
-  function shiftDate(iso, days) {
-    var d = dateFromISO(iso);
-    d.setDate(d.getDate() + days);
-    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  function monthShort(m) {
+    var p = String(m).split('-');
+    var mo = Number(p[1]) - 1;
+    return (MONTHS_SHORT[mo] || '') + ' ' + String(p[0]).slice(2);
   }
+
+  function shiftMonth(m, delta) {
+    var d = monthToDate(m);
+    d.setMonth(d.getMonth() + delta);
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1);
+  }
+
+  function validMonth(m) { return /^\d{4}-(0[1-9]|1[0-2])$/.test(String(m)); }
 
   function timeNow() {
     try {
@@ -92,86 +96,212 @@
     } catch (e) { return fallback; }
   }
 
-  /* ---------------- data ---------------- */
-  function newType(id, name) { return { id: id, name: name }; }
+  /* ---------------- default catalog ---------------- */
+  function mkItems(prefix, names) {
+    return names.map(function (name, i) {
+      return { id: prefix + '-' + pad2(i + 1), name: name };
+    });
+  }
+
+  function mkGroup(id, name, flat, prefix, names) {
+    return { id: id, name: name, flat: !!flat, items: mkItems(prefix, names) };
+  }
+
+  var DEFAULT_SP = [
+    mkGroup('sp-im3-3', 'IM3 3', false, 'sp-im3-3', [
+      'VOC IM3 2.5/5', 'VOC FU 5.5', 'VOC FU 10', 'VOC FU 20', 'VOC FU 35',
+      'VOC FU 45', 'VOC FI 7', 'VOC FI 10', 'VOC FI 16', 'VOC FR COMBO 10',
+      'VOC FI 20', 'VOC FI 3.5/5', 'VOC FI 9GB 5 H', 'VOC FI 13GB 7 H',
+      'VOC FI 22/7', 'VOC FI 5/1', 'VOC FI 6/2', 'VOC FI 3.5/3'
+    ]),
+    mkGroup('sp-xl-3-30', 'XL 3/30', false, 'sp-xl-3-30', [
+      'V XL BEBAS PUAS 3/1', 'V XL BEBAS PUAS 6/2', 'V XL BEBAS PUAS 3/3',
+      'V XL FLEX MINI 4/3', 'V XL FLEX MINI 6/3', 'V XL 3/5', 'V XL 4/5',
+      'V XL BEBAS PUAS 5/5', 'V XL 7/5', 'V XL BEBAS PUAS 7/7',
+      'V XL FLEX MINI 20/7', 'V XL FLEX 7', 'V XL FLEX 8', 'V XL FLEX 16',
+      'V XL FLEX 23'
+    ]),
+    mkGroup('sp-axis', 'AXIS', true, 'sp-axis', [
+      'AXIS 3GB', 'AXIS 4,5'
+    ]),
+    mkGroup('sp-aigo', 'AIGO', true, 'sp-aigo', [
+      'AIGO 5/1', 'AIGO 15/1', 'AIGO 5/2', 'AIGO 3.5/3', 'AIGO 5.5/3',
+      'AIGO 9/3', 'AIGO 13/3', 'AIGO 4/5', 'AIGO 5/5', 'AIGO 16/5',
+      'AIGO 24/5', 'AIGO 10/7', 'AIGO 8/14', 'AIGO 25/14', 'AIGO 7',
+      'AIGO 10', 'AIGO 16', 'AIGO 26'
+    ]),
+    mkGroup('sp-tsel', 'TSEL', true, 'sp-tsel', [
+      'TSEL 3 11 DIGIT', 'TSEL 3GB PROMO', 'V TSEL 4/1', 'V TSEL 6/2',
+      'V TSEL 4/5', 'V TSEL 6/5', 'V TSEL 5/7', 'V TSEL 7/7', 'V TSEL 5/3',
+      'V TSEL 7/3', 'V TSEL 7GB', 'V TSEL 10GB', 'V TSEL 18GB', 'V TSEL 25GB'
+    ]),
+    mkGroup('sp-byu-3', 'SP BYU 3', false, 'sp-byu-3', [
+      'V BYU 6/2', 'V BYU 6/7', 'V BYU 7/28', 'V BYU 6/3', 'V BYU 7.5/5'
+    ]),
+    mkGroup('sp-happy-3', 'SP HAPPY 3', false, 'sp-happy-3', [
+      'V AON 4GB', 'V AON 5GB', 'V AON 6GB', 'V HAPPY 5.5/3', 'V HAPPY 11/5',
+      'V HAPPY 6/1', 'V HAPPY 7/2', 'V HAPPY 10/3', 'V HAPPY 10/5',
+      'V HAPPY 15/7', 'V HAPPY 18/7', 'V HAPPY 7/28'
+    ]),
+    mkGroup('sp-smart', 'SMART', true, 'sp-smart', [
+      'VOC SMART ION 2', 'VOC SMART 6/7', 'VOC SMART UNLI', 'VOC SMART LITE',
+      'VOC SMART UNLI/7', 'VOC SMART UNS 10', 'VOC SMART UNS 2.5',
+      'VOC SMART UNS 24', 'VOC SMART 4GB/14H', 'VOC SMART 10/14',
+      'VOC SMART LD 4/5', 'VOC SMART LD 1/3', 'VOC SMART LD 4/3',
+      'VOC SMART 10/6', 'VOC SMART 20/14'
+    ]),
+    mkGroup('sp-lain', 'Lain-lain', true, 'sp-lain', [
+      'SMART UNLI NS6', 'SMARTFREN 3GB/14H', 'SP AXIS', 'SP XL', 'SP TSEL 0K',
+      'SP IM3', 'SP KPK TRI', 'SP SMARTFREN'
+    ])
+  ];
+
+  var DEFAULT_VCR = [
+    mkGroup('vcr-vcr', 'VCR', true, 'vcr-vcr', [
+      'V KOSONG TRI', 'VD BLANK', 'V KOSONG TSEL', 'V KOSONG BYU',
+      'V BLANK INDOSAT', 'V KOSONG XL', 'V KOSONG AXIS'
+    ])
+  ];
+
+  function cloneGroups(groups) {
+    return groups.map(function (g) {
+      return {
+        id: g.id,
+        name: g.name,
+        flat: !!g.flat,
+        items: g.items.map(function (it) { return { id: it.id, name: it.name }; })
+      };
+    });
+  }
 
   function defaultData() {
-    var sp = {};
-    OPS.forEach(function (op) {
-      sp[op] = [newType('sp-' + op.toLowerCase() + '-reg', 'Reguler')];
-    });
     return {
-      version: 1,
+      version: 2,
       updatedAt: new Date().toISOString(),
-      types: {
-        VCR: [newType('vcr-reg', 'Reguler')],
-        SP: sp
+      catalog: {
+        SP: cloneGroups(DEFAULT_SP),
+        VCR: cloneGroups(DEFAULT_VCR)
       },
       sales: {},
-      stock: { ACC: [], VCR: [], HP: [] }
+      stock: { ACC: [], VCR: [], HP: [] },
+      branch: 'HMCRG'
     };
   }
 
-  function normType(t, prefix) {
-    if (!t || typeof t !== 'object') return null;
-    var name = String(t.name == null ? '' : t.name).trim();
-    if (!name) return null;
-    var id = String(t.id || '').trim() || uid(prefix);
-    return { id: id, name: name.slice(0, 40) };
-  }
+  /* ---------------- state ---------------- */
+  var data, cfg, token;
+  var tab = 'dash';
+  var period = currentMonth();
+  var onlySold = false;
+  var includeTotals = false;
+  var hasLocalData = false;
+  var saveTimer = null;
+  var saving = false;
+  var queuedPush = false;
+  var pendingFocus = null;
+  var connInfo = '';
+  var toastTimer = null;
 
-  function normTypes(arr, prefix) {
-    if (!Array.isArray(arr)) return null;
-    return arr.map(function (t) { return normType(t, prefix); }).filter(Boolean);
+  /* ---------------- normalize ---------------- */
+  function normCatalog(rawCatalog) {
+    var out = { SP: [], VCR: [] };
+    var seenGroups = {};
+    var seenItems = {};
+
+    CATS.forEach(function (cat) {
+      var list = rawCatalog && Array.isArray(rawCatalog[cat]) ? rawCatalog[cat] : null;
+      if (!list) {
+        out[cat] = cloneGroups(cat === 'SP' ? DEFAULT_SP : DEFAULT_VCR);
+        out[cat].forEach(function (g) {
+          seenGroups[g.id] = true;
+          g.items.forEach(function (it) { seenItems[it.id] = true; });
+        });
+        return;
+      }
+
+      list.forEach(function (g) {
+        if (!g || typeof g !== 'object') return;
+        var gname = String(g.name == null ? '' : g.name).trim();
+        if (!gname) return;
+        var gid = String(g.id || '').trim();
+        if (!gid || seenGroups[gid]) gid = uid('grp');
+        seenGroups[gid] = true;
+
+        var items = [];
+        var rawItems = Array.isArray(g.items) ? g.items : [];
+        rawItems.forEach(function (it) {
+          if (!it || typeof it !== 'object') return;
+          var iname = String(it.name == null ? '' : it.name).trim();
+          if (!iname) return;
+          var iid = String(it.id || '').trim();
+          if (!iid || seenItems[iid]) iid = uid('it');
+          seenItems[iid] = true;
+          items.push({ id: iid, name: iname.slice(0, 80) });
+        });
+
+        out[cat].push({
+          id: gid,
+          name: gname.slice(0, 48),
+          flat: !!g.flat,
+          items: items
+        });
+      });
+    });
+
+    return out;
   }
 
   function normalizeData(raw) {
     var base = defaultData();
     if (!raw || typeof raw !== 'object') return base;
 
+    var catalog = normCatalog(raw.catalog);
     var out = {
-      version: 1,
+      version: 2,
       updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
-      types: { VCR: [], SP: {} },
+      catalog: catalog,
       sales: {},
-      stock: { ACC: [], VCR: [], HP: [] }
+      stock: { ACC: [], VCR: [], HP: [] },
+      branch: String(raw.branch == null ? 'HMCRG' : raw.branch).trim().slice(0, 40) || 'HMCRG'
     };
 
-    var vcr = normTypes(raw.types && raw.types.VCR, 'vcr');
-    out.types.VCR = vcr === null ? base.types.VCR : vcr;
-
-    OPS.forEach(function (op) {
-      var list = raw.types && raw.types.SP ? normTypes(raw.types.SP[op], 'sp-' + op.toLowerCase()) : null;
-      out.types.SP[op] = list === null ? base.types.SP[op] : list;
+    var known = {};
+    CATS.forEach(function (cat) {
+      catalog[cat].forEach(function (g) {
+        g.items.forEach(function (it) { known[it.id] = true; });
+      });
     });
 
-    var sales = raw.sales && typeof raw.sales === 'object' ? raw.sales : {};
-    Object.keys(sales).forEach(function (day) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
-      var src = sales[day] || {};
-      var rec = { VCR: {}, SP: {} };
-      ['VCR', 'SP'].forEach(function (cat) {
-        var m = src[cat];
-        if (!m || typeof m !== 'object') return;
-        Object.keys(m).forEach(function (id) {
-          var q = parseInt(m[id], 10);
-          if (isFinite(q) && q > 0) rec[cat][id] = q;
-        });
+    var rawSales = raw.sales && typeof raw.sales === 'object' ? raw.sales : {};
+    Object.keys(rawSales).forEach(function (m) {
+      if (!validMonth(m)) return;
+      var rec = rawSales[m];
+      if (!rec || typeof rec !== 'object') return;
+      var clean = {};
+      Object.keys(rec).forEach(function (id) {
+        if (!known[id]) return;
+        var q = parseInt(rec[id], 10);
+        if (isFinite(q) && q > 0) clean[id] = Math.min(q, 999999999);
       });
-      out.sales[day] = rec;
+      if (Object.keys(clean).length) out.sales[m] = clean;
     });
 
     STOCK_CATS.forEach(function (cat) {
       var list = raw.stock && Array.isArray(raw.stock[cat]) ? raw.stock[cat] : [];
-      out.stock[cat] = list.map(function (it) {
-        if (!it || typeof it !== 'object') return null;
+      var seen = {};
+      out.stock[cat] = [];
+      list.forEach(function (it) {
+        if (!it || typeof it !== 'object') return;
+        var id = String(it.id || '').trim();
+        if (!id || seen[id]) id = uid('stk');
+        seen[id] = true;
         var q = parseInt(it.qty, 10);
-        return {
-          id: String(it.id || '').trim() || uid('it'),
-          name: String(it.name == null ? '' : it.name).slice(0, 60),
-          qty: isFinite(q) && q > 0 ? q : 0
-        };
-      }).filter(Boolean);
+        out.stock[cat].push({
+          id: id,
+          name: String(it.name == null ? '' : it.name).slice(0, 80),
+          qty: isFinite(q) && q > 0 ? Math.min(q, 999999999) : 0
+        });
+      });
     });
 
     return out;
@@ -286,7 +416,10 @@
       if (manual) toast('Isi token GitHub dulu di Pengaturan.', 'error');
       return Promise.resolve(false);
     }
-    if (saving) return Promise.resolve(false);
+    if (saving) {
+      queuedPush = true;
+      return Promise.resolve(false);
+    }
     saving = true;
     setPill('syncing', 'Mengirim…');
 
@@ -314,6 +447,7 @@
       }
       throw e;
     }).then(function () {
+      persistLocal(false);
       connInfo = 'Tersimpan ' + timeNow();
       setPill('saved', 'Tersimpan');
       renderSettingsStatus();
@@ -327,6 +461,10 @@
       return false;
     }).then(function (ok) {
       saving = false;
+      if (queuedPush) {
+        queuedPush = false;
+        setTimeout(function () { pushRemote(false); }, 250);
+      }
       return ok;
     });
   }
@@ -334,6 +472,10 @@
   function pullRemote(manual) {
     if (!token) {
       if (manual) toast('Isi token GitHub dulu di Pengaturan.', 'error');
+      return Promise.resolve(false);
+    }
+    if (saving) {
+      if (manual) toast('Tunggu pengiriman selesai sebentar.', 'error');
       return Promise.resolve(false);
     }
     setPill('syncing', 'Menarik…');
@@ -347,9 +489,7 @@
       if (manual) toast('Data terbaru diambil dari GitHub.', 'ok');
       return true;
     }).catch(function (e) {
-      if (e.status === 404) {
-        return pushRemote(manual);
-      }
+      if (e.status === 404) return pushRemote(manual);
       connInfo = 'Gagal menarik: ' + e.message;
       setPill('error', 'Gagal');
       renderSettingsStatus();
@@ -380,9 +520,7 @@
         });
       }
     }).catch(function (e) {
-      if (e.status === 404) {
-        return pushRemote(false);
-      }
+      if (e.status === 404) return pushRemote(false);
       connInfo = 'Gagal memuat: ' + e.message;
       setPill('error', 'Gagal');
       renderSettingsStatus();
@@ -390,205 +528,277 @@
   }
 
   /* ---------------- totals ---------------- */
-  function recFor(day) {
-    return data.sales[day] || { VCR: {}, SP: {} };
+  function monthSales(m) { return data.sales[m] || {}; }
+
+  function itemQty(m, id) { return qtyNum(monthSales(m)[id]); }
+
+  function groupTotal(group, m) {
+    var rec = monthSales(m);
+    return group.items.reduce(function (sum, it) { return sum + qtyNum(rec[it.id]); }, 0);
   }
 
-  function vcrTotal(rec) {
-    var sum = 0;
-    (data.types.VCR || []).forEach(function (t) {
-      sum += qtyNum(rec.VCR && rec.VCR[t.id]);
-    });
-    return sum;
+  function catTotal(cat, m) {
+    return data.catalog[cat].reduce(function (sum, g) { return sum + groupTotal(g, m); }, 0);
   }
 
-  function opTotal(rec, op) {
-    var sum = 0;
-    (data.types.SP[op] || []).forEach(function (t) {
-      sum += qtyNum(rec.SP && rec.SP[t.id]);
-    });
-    return sum;
-  }
+  function grandTotal(m) { return catTotal('SP', m) + catTotal('VCR', m); }
 
-  function spTotal(rec) {
-    return OPS.reduce(function (a, op) { return a + opTotal(rec, op); }, 0);
+  function soldGroups(cat, m) {
+    return data.catalog[cat].filter(function (g) { return groupTotal(g, m) > 0; }).length;
   }
 
   function stockTotal(cat) {
     return (data.stock[cat] || []).reduce(function (a, it) { return a + qtyNum(it.qty); }, 0);
   }
 
-  function countTypes(rec, cat, op) {
-    var n = 0;
-    function add(t) { if (qtyNum(rec[cat] && rec[cat][t.id]) > 0) n++; }
-    if (cat === 'VCR') (data.types.VCR || []).forEach(add);
-    else (data.types.SP[op] || []).forEach(add);
-    return n;
+  function setSale(m, id, q) {
+    if (q > 0) {
+      if (!data.sales[m]) data.sales[m] = {};
+      data.sales[m][id] = q;
+    } else if (data.sales[m]) {
+      delete data.sales[m][id];
+      if (!Object.keys(data.sales[m]).length) delete data.sales[m];
+    }
+  }
+
+  function removeSalesFor(ids) {
+    var set = {};
+    ids.forEach(function (id) { set[id] = true; });
+    Object.keys(data.sales).forEach(function (m) {
+      var rec = data.sales[m];
+      Object.keys(rec).forEach(function (id) {
+        if (set[id]) delete rec[id];
+      });
+      if (!Object.keys(rec).length) delete data.sales[m];
+    });
+  }
+
+  /* ---------------- lookup ---------------- */
+  function findGroup(cat, id) {
+    var list = data.catalog[cat] || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === id) return { cat: cat, group: list[i], index: i, list: list };
+    }
+    return null;
+  }
+
+  function findItem(id) {
+    for (var c = 0; c < CATS.length; c++) {
+      var cat = CATS[c];
+      var groups = data.catalog[cat];
+      for (var g = 0; g < groups.length; g++) {
+        var items = groups[g].items;
+        for (var i = 0; i < items.length; i++) {
+          if (items[i].id === id) {
+            return { cat: cat, group: groups[g], item: items[i], index: i, list: items };
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  function findStock(cat, id) {
+    var list = data.stock[cat] || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === id) return { list: list, index: i, item: list[i] };
+    }
+    return null;
   }
 
   /* ---------------- render: dashboard ---------------- */
-  function renderDash() {
-    var today = todayISO();
-    var rec = recFor(today);
-    var vcr = vcrTotal(rec);
-    var sp = spTotal(rec);
-
-    $('#dashDate').textContent = 'Ringkasan ' + fmtDate(today);
-    $('#dashTotal').textContent = num(vcr + sp);
-    $('#dashVcr').textContent = num(vcr);
-    $('#dashSp').textContent = num(sp);
-    $('#dashVcrTypes').textContent = countTypes(rec, 'VCR') + ' jenis';
-    $('#dashSpTypes').textContent = countTypes(rec, 'SP') + ' jenis';
-
-    STOCK_CATS.forEach(function (cat) {
-      var key = cat === 'ACC' ? 'Acc' : cat === 'VCR' ? 'Vcr' : 'Hp';
-      $('#dashStock' + key).textContent = num(stockTotal(cat));
-      $('#dashStock' + key + 'Items').textContent = (data.stock[cat] || []).length + ' item';
-    });
-
-    renderSpBreakdown(rec);
-    renderChart7(today);
-    renderSoldToday(rec);
+  function renderPeriod() {
+    var picker = $('#monthPicker');
+    if (picker) picker.value = period;
+    var label = $('#periodLabel');
+    if (label) label.textContent = monthLabel(period);
   }
 
-  function renderSpBreakdown(rec) {
-    var vals = OPS.map(function (op) { return { op: op, qty: opTotal(rec, op) }; });
-    var max = vals.reduce(function (a, v) { return Math.max(a, v.qty); }, 0);
-    if (!max) {
-      $('#spBreakdown').innerHTML = '<div class="bd-empty">Belum ada penjualan SP hari ini.</div>';
+  function renderDash() {
+    var sp = catTotal('SP', period);
+    var vcr = catTotal('VCR', period);
+    var total = sp + vcr;
+
+    $('#dashMonth').textContent = 'Ringkasan ' + monthLabel(period);
+    $('#dashTotal').textContent = num(total);
+    $('#dashSp').textContent = num(sp);
+    $('#dashVcr').textContent = num(vcr);
+    $('#dashSpGroups').textContent = soldGroups('SP', period) + ' grup';
+    $('#dashVcrGroups').textContent = soldGroups('VCR', period) + ' grup';
+
+    var sold = soldItems();
+    $('#dashItems').textContent = sold.length + ' item terjual';
+
+    renderBreakdown('SP', '#spBreakdown');
+    renderBreakdown('VCR', '#vcrBreakdown');
+    renderChart6();
+    renderSold(sold);
+  }
+
+  function renderBreakdown(cat, sel) {
+    var host = $(sel);
+    if (!host) return;
+    var groups = data.catalog[cat] || [];
+    if (!groups.length) {
+      host.innerHTML = '<div class="bd-empty">Belum ada grup.</div>';
       return;
     }
-    $('#spBreakdown').innerHTML = vals.map(function (v) {
-      var pct = Math.round(v.qty / max * 100);
-      return '<div class="bd-row">' +
-        '<span class="bd-op">' + esc(v.op) + '</span>' +
-        '<div class="bd-track"><div class="bd-fill" style="width:' + pct + '%"></div></div>' +
-        '<span class="bd-val">' + num(v.qty) + '</span>' +
+    var max = groups.reduce(function (a, g) { return Math.max(a, groupTotal(g, period)); }, 0);
+    if (!max) {
+      host.innerHTML = '<div class="bd-empty">Belum ada penjualan ' + cat + ' bulan ini.</div>';
+      return;
+    }
+    host.innerHTML = groups.map(function (g) {
+      var q = groupTotal(g, period);
+      var pct = Math.round(q / max * 100);
+      return '<div class="bd-row" title="' + esc(g.name + ': ' + num(q)) + '">' +
+        '<span class="bd-op">' + esc(g.name) + '</span>' +
+        '<div class="bd-track"><div class="bd-fill' + (cat === 'VCR' ? ' bd-fill-vcr' : '') +
+        '" style="width:' + pct + '%"></div></div>' +
+        '<span class="bd-val">' + num(q) + '</span>' +
         '</div>';
     }).join('');
   }
 
-  function renderChart7(today) {
-    var days = [];
-    for (var i = 6; i >= 0; i--) days.push(shiftDate(today, -i));
-    var rows = days.map(function (d) {
-      var rec = recFor(d);
-      return { day: d, vcr: vcrTotal(rec), sp: spTotal(rec), total: vcrTotal(rec) + spTotal(rec) };
+  function renderChart6() {
+    var host = $('#chart6');
+    if (!host) return;
+    var months = [];
+    for (var i = 5; i >= 0; i--) months.push(shiftMonth(period, -i));
+    var rows = months.map(function (m) {
+      var sp = catTotal('SP', m);
+      var vcr = catTotal('VCR', m);
+      return { m: m, sp: sp, vcr: vcr, total: sp + vcr };
     });
     var max = rows.reduce(function (a, r) { return Math.max(a, r.total); }, 0);
     if (!max) {
-      $('#chart7').innerHTML = '<div class="chart-empty">Belum ada data 7 hari terakhir.</div>';
+      host.innerHTML = '<div class="chart-empty">Belum ada data 6 bulan terakhir.</div>';
       return;
     }
-    $('#chart7').innerHTML = rows.map(function (r) {
+    host.innerHTML = rows.map(function (r) {
       var h = Math.max(3, Math.round(r.total / max * 82));
       var vh = r.total ? Math.round(r.vcr / r.total * h) : 0;
       var sh = r.total ? h - vh : 0;
-      var label;
-      try { label = dateFromISO(r.day).toLocaleDateString('id-ID', { weekday: 'short' }); }
-      catch (e) { label = r.day.slice(5); }
-      var title = fmtDate(r.day) + ' · VCR ' + r.vcr + ' · SP ' + r.sp + ' · total ' + r.total;
+      var title = monthLabel(r.m) + ' · SP ' + r.sp + ' · VCR ' + r.vcr + ' · total ' + r.total;
       return '<div class="chart-col">' +
         '<div class="chart-bar" style="height:' + h + 'px" title="' + esc(title) + '">' +
         '<div class="chart-seg chart-seg-vcr" style="height:' + vh + 'px"></div>' +
         '<div class="chart-seg chart-seg-sp" style="height:' + sh + 'px"></div>' +
         '</div>' +
-        '<div class="chart-label"><strong>' + num(r.total) + '</strong>' + esc(label) + '</div>' +
+        '<div class="chart-label"><strong>' + num(r.total) + '</strong>' + esc(monthShort(r.m)) + '</div>' +
         '</div>';
     }).join('');
   }
 
-  function renderSoldToday(rec) {
+  function soldItems() {
     var sold = [];
-    (data.types.VCR || []).forEach(function (t) {
-      var q = qtyNum(rec.VCR && rec.VCR[t.id]);
-      if (q > 0) sold.push({ name: t.name, group: 'VCR', qty: q });
-    });
-    OPS.forEach(function (op) {
-      (data.types.SP[op] || []).forEach(function (t) {
-        var q = qtyNum(rec.SP && rec.SP[t.id]);
-        if (q > 0) sold.push({ name: t.name, group: op, qty: q });
+    CATS.forEach(function (cat) {
+      data.catalog[cat].forEach(function (g) {
+        g.items.forEach(function (it) {
+          var q = itemQty(period, it.id);
+          if (q > 0) sold.push({ cat: cat, group: g.name, name: it.name, qty: q });
+        });
       });
     });
-    sold.sort(function (a, b) { return b.qty - a.qty; });
-    $('#soldCount').textContent = sold.length + ' jenis';
+    sold.sort(function (a, b) {
+      if (b.qty !== a.qty) return b.qty - a.qty;
+      return a.name.localeCompare(b.name);
+    });
+    return sold;
+  }
+
+  function renderSold(sold) {
+    $('#soldCount').textContent = sold.length + ' item';
     if (!sold.length) {
-      $('#soldList').innerHTML = '<div class="empty">Belum ada jenis yang terjual hari ini.</div>';
+      $('#soldList').innerHTML = '<div class="empty">Belum ada item terjual bulan ini.</div>';
       return;
     }
-    $('#soldList').innerHTML = sold.slice(0, 14).map(function (s) {
+    $('#soldList').innerHTML = sold.slice(0, 40).map(function (s) {
       return '<div class="sold-row">' +
-        '<span class="group">' + esc(s.group) + '</span>' +
-        '<span class="name">' + esc(s.name) + '</span>' +
+        '<span class="group">' + esc(s.cat + ' · ' + s.group) + '</span>' +
+        '<span class="name" title="' + esc(s.name) + '">' + esc(s.name) + '</span>' +
         '<span class="qty">' + num(s.qty) + '</span>' +
         '</div>';
     }).join('');
   }
 
   /* ---------------- render: sales ---------------- */
-  function salesRowHTML(t, cat, value) {
-    return '<div class="type-row">' +
-      '<div class="type-name" title="' + esc(t.name) + '">' + esc(t.name) + '</div>' +
-      '<div class="type-actions">' +
-      '<button type="button" class="mini" data-edit-jenis="' + esc(t.id) + '" title="Ubah nama">&#9998;</button>' +
-      '<button type="button" class="mini is-danger" data-del-jenis="' + esc(t.id) + '" title="Hapus jenis">&#215;</button>' +
+  function groupCardHTML(cat, g) {
+    var total = groupTotal(g, period);
+    var rows = g.items.length
+      ? g.items.map(function (it) { return itemRowHTML(cat, g, it); }).join('')
+      : '<div class="empty">Belum ada produk.</div>';
+
+    return '<div class="card group-card" data-group-card="' + esc(g.id) + '">' +
+      '<div class="card-head">' +
+      '<div class="group-title"><h3 title="' + esc(g.name) + '">' + esc(g.name) + '</h3>' +
+      '<span class="group-total" data-group-total="' + esc(g.id) + '" data-cat="' + cat + '">' + num(total) + '</span></div>' +
+      '<div class="group-actions">' +
+      '<label class="flat-toggle" title="Sembunyikan judul grup di laporan">' +
+      '<input type="checkbox" data-group-flat="' + esc(g.id) + '" data-cat="' + cat + '"' + (g.flat ? ' checked' : '') + '> flat</label>' +
+      '<button type="button" class="mini" data-edit-group="' + esc(g.id) + '" data-cat="' + cat + '" title="Ubah nama grup">&#9998;</button>' +
+      '<button type="button" class="mini is-danger" data-del-group="' + esc(g.id) + '" data-cat="' + cat + '" title="Hapus grup">&#215;</button>' +
       '</div>' +
-      '<input class="qty" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="9" value="' + qtyNum(value) + '" data-sale-id="' + esc(t.id) + '" data-cat="' + cat + '" aria-label="Qty ' + esc(t.name) + '">' +
+      '</div>' +
+      '<div class="group-rows">' + rows + '</div>' +
+      '<button type="button" class="add-btn" data-add-item="' + esc(g.id) + '" data-cat="' + cat + '">+ Tambah produk</button>' +
+      '<form class="add-form item-add-form" data-item-form="' + esc(g.id) + '" data-cat="' + cat + '" hidden>' +
+      '<input type="text" maxlength="80" placeholder="Nama produk baru" aria-label="Nama produk baru">' +
+      '<button type="submit" class="btn btn-primary btn-sm">Tambah</button>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-cancel-item>Batal</button>' +
+      '</form>' +
       '</div>';
   }
 
-  function addFormHTML(group) {
-    return '<form class="add-form" data-form="' + esc(group) + '" hidden>' +
-      '<input type="text" maxlength="28" placeholder="Nama jenis baru" aria-label="Nama jenis baru">' +
-      '<button type="submit" class="btn btn-primary btn-sm">Tambah</button>' +
-      '<button type="button" class="btn btn-ghost btn-sm" data-cancel-add>Batal</button>' +
-      '</form>';
+  function itemRowHTML(cat, g, it) {
+    var q = itemQty(period, it.id);
+    return '<div class="item-row">' +
+      '<span class="sale-name" title="' + esc(it.name) + '">' + esc(it.name) + '</span>' +
+      '<div class="row-actions">' +
+      '<button type="button" class="mini" data-edit-item="' + esc(it.id) + '" data-cat="' + cat + '" data-group="' + esc(g.id) + '" title="Ubah nama produk">&#9998;</button>' +
+      '<button type="button" class="mini is-danger" data-del-item="' + esc(it.id) + '" data-cat="' + cat + '" data-group="' + esc(g.id) + '" title="Hapus produk">&#215;</button>' +
+      '</div>' +
+      '<input class="qty" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="9" value="' + (q > 0 ? q : '') + '" placeholder="0" ' +
+      'data-sale-item="' + esc(it.id) + '" data-cat="' + cat + '" aria-label="Qty ' + esc(it.name) + '">' +
+      '</div>';
   }
 
   function renderSales() {
-    $('#salesDate').value = salesDate;
-    var rec = recFor(salesDate);
+    $('#salesMonthLabel').textContent = monthLabel(period) + ' · masukkan qty terjual';
 
-    $('#vcrRows').innerHTML = data.types.VCR.length
-      ? data.types.VCR.map(function (t) { return salesRowHTML(t, 'VCR', rec.VCR[t.id]); }).join('')
-      : '<div class="empty">Belum ada jenis VCR.</div>';
-
-    $('#spCards').innerHTML = OPS.map(function (op) {
-      var list = data.types.SP[op] || [];
-      return '<div class="card sales-card">' +
-        '<div class="card-head"><h3><span class="tag tag-sp">SP</span>' + esc(op) + '</h3>' +
-        '<span class="subtotal" data-sub="SP:' + esc(op) + '">0</span></div>' +
-        '<div class="type-rows">' +
-        (list.length ? list.map(function (t) { return salesRowHTML(t, 'SP', rec.SP[t.id]); }).join('') : '<div class="empty">Belum ada jenis.</div>') +
-        '</div>' +
-        '<button type="button" class="add-btn" data-add-jenis="SP:' + esc(op) + '">+ Tambah jenis</button>' +
-        addFormHTML('SP:' + op) +
-        '</div>';
-    }).join('');
+    var spHost = $('#spGroups');
+    var vcrHost = $('#vcrGroups');
+    spHost.innerHTML = data.catalog.SP.length
+      ? data.catalog.SP.map(function (g) { return groupCardHTML('SP', g); }).join('')
+      : '<div class="empty card">Belum ada grup SP. Tambah grup di atas.</div>';
+    vcrHost.innerHTML = data.catalog.VCR.length
+      ? data.catalog.VCR.map(function (g) { return groupCardHTML('VCR', g); }).join('')
+      : '<div class="empty card">Belum ada grup VCR. Tambah grup di atas.</div>';
 
     updateSalesTotals();
     focusPending();
   }
 
   function updateSalesTotals() {
-    var rec = recFor(salesDate);
-    var vcr = vcrTotal(rec);
-    var sp = spTotal(rec);
-    $('#salesVcrTotal').textContent = num(vcr);
+    var sp = catTotal('SP', period);
+    var vcr = catTotal('VCR', period);
     $('#salesSpTotal').textContent = num(sp);
-    $('#salesGrandTotal').textContent = num(vcr + sp);
-    $$('[data-sub]').forEach(function (el) {
-      var key = el.getAttribute('data-sub');
-      var val = key === 'VCR' ? vcr : opTotal(rec, key.slice(3));
-      el.textContent = num(val);
+    $('#salesVcrTotal').textContent = num(vcr);
+    $('#salesGrandTotal').textContent = num(sp + vcr);
+
+    $$('[data-group-total]').forEach(function (el) {
+      var found = findGroup(el.getAttribute('data-cat'), el.getAttribute('data-group-total'));
+      el.textContent = num(found ? groupTotal(found.group, period) : 0);
     });
   }
 
   /* ---------------- render: stock ---------------- */
   function stockRowHTML(cat, it) {
     return '<div class="stock-row">' +
-      '<input class="item-name" type="text" maxlength="60" value="' + esc(it.name) + '" placeholder="Nama item" data-stock-name="' + esc(it.id) + '" data-cat="' + cat + '" aria-label="Nama item">' +
-      '<input class="qty" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="9" value="' + qtyNum(it.qty) + '" data-stock-qty="' + esc(it.id) + '" data-cat="' + cat + '" aria-label="Qty ' + esc(it.name || 'item') + '">' +
+      '<input class="item-name" type="text" maxlength="80" value="' + esc(it.name) + '" placeholder="Nama item" ' +
+      'data-stock-name="' + esc(it.id) + '" data-cat="' + cat + '" aria-label="Nama item">' +
+      '<input class="qty" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="9" value="' + (qtyNum(it.qty) || '') + '" placeholder="0" ' +
+      'data-stock-qty="' + esc(it.id) + '" data-cat="' + cat + '" aria-label="Qty ' + esc(it.name || 'item') + '">' +
       '<button type="button" class="mini is-danger" data-del-stock="' + esc(it.id) + '" data-cat="' + cat + '" title="Hapus item">&#215;</button>' +
       '</div>';
   }
@@ -597,7 +807,7 @@
     var swatch = { ACC: 'acc', VCR: 'stock-vcr', HP: 'hp' };
     $('#stockCards').innerHTML = STOCK_CATS.map(function (cat) {
       var items = data.stock[cat] || [];
-      return '<div class="card">' +
+      return '<div class="card" data-stock-card="' + cat + '">' +
         '<div class="card-head"><h3 class="stock-head-cat"><i class="swatch swatch-' + swatch[cat] + '"></i>' + cat + '</h3>' +
         '<span class="subtotal" data-stock-sub="' + cat + '">0</span></div>' +
         '<div class="stock-rows">' +
@@ -623,8 +833,60 @@
     $('#stockGrandTotal').textContent = num(grand);
   }
 
+  /* ---------------- render: report ---------------- */
+  function buildReport() {
+    var lines = [];
+    lines.push('Laporan perhitungan penjualan produk bulan ' + monthLabel(period));
+    lines.push('Cabang: ' + (data.branch || ''));
+    lines.push('');
+
+    CATS.forEach(function (cat) {
+      data.catalog[cat].forEach(function (g) {
+        var items = g.items.filter(function (it) {
+          return !onlySold || itemQty(period, it.id) > 0;
+        });
+        if (!items.length) return;
+
+        if (!g.flat) {
+          lines.push(g.name + ':');
+          lines.push('');
+        }
+        items.forEach(function (it) {
+          var q = itemQty(period, it.id);
+          lines.push(it.name + ':' + (q > 0 ? ' ' + q : ''));
+        });
+        lines.push('');
+      });
+    });
+
+    if (includeTotals) {
+      var sp = catTotal('SP', period);
+      var vcr = catTotal('VCR', period);
+      lines.push('Total SP: ' + sp);
+      lines.push('Total VCR: ' + vcr);
+      lines.push('Total: ' + (sp + vcr));
+    }
+
+    while (lines.length && lines[lines.length - 1] === '') lines.pop();
+    if (!lines.length || lines[lines.length - 1] === 'Cabang: ' + (data.branch || '')) {
+      lines.push('');
+      lines.push('(Belum ada produk)');
+    }
+    return lines.join('\n');
+  }
+
+  function renderReport() {
+    var so = $('#onlySold');
+    var it = $('#includeTotals');
+    if (so) so.checked = onlySold;
+    if (it) it.checked = includeTotals;
+    $('#reportMonthLabel').textContent = monthLabel(period) + ' · siap disalin';
+    $('#reportText').textContent = buildReport();
+  }
+
   /* ---------------- render: settings ---------------- */
   function renderSettings() {
+    $('#cfgBranchName').value = data.branch || 'HMCRG';
     $('#cfgOwner').value = cfg.owner;
     $('#cfgRepo').value = cfg.repo;
     $('#cfgBranch').value = cfg.branch;
@@ -653,20 +915,30 @@
   }
 
   function renderAll() {
+    renderPeriod();
     renderDash();
     renderSales();
+    renderReport();
     renderStock();
     renderSettings();
-    setPill(token ? 'saved' : '', token ? 'Tersimpan' : 'Lokal');
   }
 
   function focusPending() {
     if (!pendingFocus) return;
-    var sel = pendingFocus.kind === 'stock'
-      ? '[data-stock-name="' + pendingFocus.id + '"]'
-      : '[data-sale-id="' + pendingFocus.id + '"]';
-    var el = $(sel);
+    var plan = pendingFocus;
     pendingFocus = null;
+    var el = null;
+    if (plan.kind === 'sale') {
+      el = $('[data-sale-item="' + plan.id + '"]');
+    } else if (plan.kind === 'stock') {
+      el = $('[data-stock-name="' + plan.id + '"]');
+    } else if (plan.kind === 'item-form') {
+      var form = $('form[data-item-form="' + plan.groupId + '"]');
+      if (form) {
+        form.hidden = false;
+        el = form.querySelector('input[type="text"]');
+      }
+    }
     if (el) {
       el.focus();
       if (el.select) el.select();
@@ -688,104 +960,132 @@
     if (token) {
       setPill('saving', 'Menyimpan…');
       clearTimeout(saveTimer);
-      saveTimer = setTimeout(function () { pushRemote(false); }, 1000);
+      saveTimer = setTimeout(function () { pushRemote(false); }, 1200);
     } else {
       setPill('', 'Lokal');
     }
     if (render) render();
   }
 
-  function findType(id) {
-    var i;
-    for (i = 0; i < data.types.VCR.length; i++) {
-      if (data.types.VCR[i].id === id) {
-        return { cat: 'VCR', op: null, list: data.types.VCR, index: i, type: data.types.VCR[i] };
-      }
-    }
-    for (var k = 0; k < OPS.length; k++) {
-      var op = OPS[k];
-      var list = data.types.SP[op] || [];
-      for (i = 0; i < list.length; i++) {
-        if (list[i].id === id) return { cat: 'SP', op: op, list: list, index: i, type: list[i] };
-      }
-    }
-    return null;
-  }
-
-  function findStock(cat, id) {
-    var list = data.stock[cat] || [];
-    for (var i = 0; i < list.length; i++) {
-      if (list[i].id === id) return { list: list, index: i, item: list[i] };
-    }
-    return null;
-  }
-
-  function openAddForm(group) {
-    $$('form[data-form]').forEach(function (f) {
-      if (f.getAttribute('data-form') !== group) f.hidden = true;
-    });
-    var form = $('form[data-form="' + group + '"]');
+  function openGroupForm(cat) {
+    $$('form[data-group-form]').forEach(function (f) { f.hidden = true; });
+    var form = $('form[data-group-form="' + cat + '"]');
     if (!form) return;
     form.hidden = false;
-    var input = form.querySelector('input');
-    input.value = '';
-    input.focus();
+    var input = form.querySelector('input[type="text"]');
+    var flat = form.querySelector('[data-flat-input]');
+    if (input) input.value = '';
+    if (flat) flat.checked = false;
+    if (input) input.focus();
   }
 
-  function addJenis(group, name) {
+  function openItemForm(cat, groupId) {
+    $$('form[data-item-form]').forEach(function (f) { f.hidden = true; });
+    var form = $('form[data-item-form="' + groupId + '"]');
+    if (!form) return;
+    form.hidden = false;
+    var input = form.querySelector('input[type="text"]');
+    if (input) { input.value = ''; input.focus(); }
+  }
+
+  function addGroup(cat, name, flat) {
     name = String(name || '').trim();
     if (!name) {
-      toast('Nama jenis wajib diisi.', 'error');
-      return false;
+      toast('Nama grup wajib diisi.', 'error');
+      return null;
     }
-    var list = group === 'VCR' ? data.types.VCR : (data.types.SP[group.slice(3)] || null);
-    if (!list) return false;
-    var dup = list.some(function (t) { return t.name.toLowerCase() === name.toLowerCase(); });
+    var list = data.catalog[cat];
+    if (!list) return null;
+    var dup = list.some(function (g) { return g.name.toLowerCase() === name.toLowerCase(); });
     if (dup) {
-      toast('Jenis itu sudah ada.', 'error');
-      return false;
+      toast('Grup itu sudah ada.', 'error');
+      return null;
     }
-    var t = { id: uid(group === 'VCR' ? 'vcr' : 'sp'), name: name.slice(0, 40) };
-    list.push(t);
-    pendingFocus = { kind: 'sale', id: t.id };
-    return true;
+    var g = { id: uid('grp'), name: name.slice(0, 48), flat: !!flat, items: [] };
+    list.push(g);
+    return g;
   }
 
-  function deleteJenis(id) {
-    var found = findType(id);
-    if (!found) return;
-    var label = found.cat === 'VCR' ? 'VCR' : found.cat + ' ' + found.op;
-    if (!confirm('Hapus jenis "' + found.type.name + '" dari ' + label + '?\nQty jenis ini di semua tanggal juga dihapus.')) return;
-    found.list.splice(found.index, 1);
-    Object.keys(data.sales).forEach(function (day) {
-      if (data.sales[day] && data.sales[day][found.cat]) delete data.sales[day][found.cat][id];
-    });
-    commitChange(renderSales);
-    toast('Jenis dihapus.', 'ok');
+  function addItem(cat, groupId, name) {
+    name = String(name || '').trim();
+    if (!name) {
+      toast('Nama produk wajib diisi.', 'error');
+      return null;
+    }
+    var found = findGroup(cat, groupId);
+    if (!found) return null;
+    var dup = found.group.items.some(function (it) { return it.name.toLowerCase() === name.toLowerCase(); });
+    if (dup) {
+      toast('Produk itu sudah ada di grup ini.', 'error');
+      return null;
+    }
+    var item = { id: uid('it'), name: name.slice(0, 80) };
+    found.group.items.push(item);
+    return item;
   }
 
-  function editJenis(id) {
-    var found = findType(id);
+  function editGroup(cat, id) {
+    var found = findGroup(cat, id);
     if (!found) return;
-    var name = prompt('Nama jenis', found.type.name);
+    var name = window.prompt('Nama grup', found.group.name);
     if (name === null) return;
     name = String(name).trim();
     if (!name) return;
-    var dup = found.list.some(function (t) {
-      return t !== found.type && t.name.toLowerCase() === name.toLowerCase();
+    var dup = found.list.some(function (g) {
+      return g !== found.group && g.name.toLowerCase() === name.toLowerCase();
     });
     if (dup) {
-      toast('Nama itu sudah dipakai.', 'error');
+      toast('Nama grup itu sudah dipakai.', 'error');
       return;
     }
-    found.type.name = name.slice(0, 40);
+    found.group.name = name.slice(0, 48);
     commitChange(renderSales);
-    toast('Nama jenis diperbarui.', 'ok');
+    toast('Nama grup diperbarui.', 'ok');
+  }
+
+  function deleteGroup(cat, id) {
+    var found = findGroup(cat, id);
+    if (!found) return;
+    var g = found.group;
+    if (!window.confirm('Hapus grup "' + g.name + '"?\nSemua produk dan qty-nya di semua bulan ikut terhapus.')) return;
+    removeSalesFor(g.items.map(function (it) { return it.id; }));
+    found.list.splice(found.index, 1);
+    commitChange(renderSales);
+    toast('Grup dihapus.', 'ok');
+  }
+
+  function editItem(id) {
+    var found = findItem(id);
+    if (!found) return;
+    var name = window.prompt('Nama produk', found.item.name);
+    if (name === null) return;
+    name = String(name).trim();
+    if (!name) return;
+    var dup = found.list.some(function (it) {
+      return it !== found.item && it.name.toLowerCase() === name.toLowerCase();
+    });
+    if (dup) {
+      toast('Nama produk itu sudah ada.', 'error');
+      return;
+    }
+    found.item.name = name.slice(0, 80);
+    commitChange(renderSales);
+    toast('Nama produk diperbarui.', 'ok');
+  }
+
+  function deleteItem(id) {
+    var found = findItem(id);
+    if (!found) return;
+    if (!window.confirm('Hapus produk "' + found.item.name + '"?\nQty produk ini di semua bulan ikut terhapus.')) return;
+    removeSalesFor([id]);
+    found.list.splice(found.index, 1);
+    commitChange(renderSales);
+    toast('Produk dihapus.', 'ok');
   }
 
   function addStock(cat) {
     if (!data.stock[cat]) data.stock[cat] = [];
-    var item = { id: uid('it'), name: '', qty: 0 };
+    var item = { id: uid('stk'), name: '', qty: 0 };
     data.stock[cat].push(item);
     pendingFocus = { kind: 'stock', id: item.id };
     commitChange(renderStock);
@@ -794,7 +1094,7 @@
   function deleteStock(cat, id) {
     var found = findStock(cat, id);
     if (!found) return;
-    if (!confirm('Hapus item "' + (found.item.name || 'tanpa nama') + '" dari stok ' + cat + '?')) return;
+    if (!window.confirm('Hapus item "' + (found.item.name || 'tanpa nama') + '" dari stok ' + cat + '?')) return;
     found.list.splice(found.index, 1);
     commitChange(renderStock);
     toast('Item dihapus.', 'ok');
@@ -808,14 +1108,59 @@
     $$('.tab-panel').forEach(function (p) {
       p.classList.toggle('active', p.id === 'tab-' + name);
     });
+    var bar = $('#periodBar');
+    if (bar) bar.hidden = !(name === 'dash' || name === 'sales' || name === 'report');
+
     if (name === 'dash') renderDash();
     if (name === 'sales') renderSales();
+    if (name === 'report') renderReport();
     if (name === 'stock') renderStock();
     if (name === 'settings') renderSettings();
     try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {}
   }
 
-  /* ---------------- connect ---------------- */
+  /* ---------------- report actions ---------------- */
+  function legacyCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-1000px';
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = !!(document.execCommand && document.execCommand('copy')); } catch (e) {}
+    ta.remove();
+    toast(ok ? 'Laporan disalin.' : 'Pilih teks laporan lalu salin manual.', ok ? 'ok' : 'error');
+  }
+
+  function copyReport() {
+    var text = buildReport();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        toast('Laporan disalin.', 'ok');
+      }).catch(function () { legacyCopy(text); });
+      return;
+    }
+    legacyCopy(text);
+  }
+
+  function downloadReport() {
+    var blob = new Blob([buildReport()], { type: 'text/plain;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'laporan-rekap-' + period + '.txt';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () {
+      URL.revokeObjectURL(url);
+      a.remove();
+    }, 500);
+    toast('Laporan diunduh.', 'ok');
+  }
+
+  /* ---------------- settings actions ---------------- */
   function applyCfgFromForm() {
     var next = {
       owner: $('#cfgOwner').value.trim(),
@@ -893,7 +1238,7 @@
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url;
-    a.download = 'rekap-hmcrg-' + todayISO() + '.json';
+    a.download = 'rekap-hmcrg-' + period + '.json';
     document.body.appendChild(a);
     a.click();
     setTimeout(function () {
@@ -905,7 +1250,7 @@
 
   function importJSON(file) {
     if (!file) return;
-    if (!confirm('Ganti data lokal dengan isi file?\nData saat ini akan ditimpa.')) return;
+    if (!window.confirm('Ganti data lokal dengan isi file?\nData saat ini akan ditimpa.')) return;
     var reader = new FileReader();
     reader.onload = function () {
       try {
@@ -923,8 +1268,8 @@
   }
 
   function resetData() {
-    if (!confirm('Reset SEMUA data rekap? Tindakan ini tidak bisa dibatalkan.')) return;
-    if (!confirm('Yakin? Data di GitHub juga akan ditimpa setelah tersambung.')) return;
+    if (!window.confirm('Reset SEMUA data rekap? Tindakan ini tidak bisa dibatalkan.')) return;
+    if (!window.confirm('Yakin? Data di GitHub juga akan ditimpa setelah tersambung.')) return;
     data = defaultData();
     persistLocal(true);
     renderAll();
@@ -933,6 +1278,10 @@
   }
 
   /* ---------------- events ---------------- */
+  function hideAllForms() {
+    $$('form[data-group-form], form[data-item-form]').forEach(function (f) { f.hidden = true; });
+  }
+
   function bindEvents() {
     $('#tabs').addEventListener('click', function (e) {
       var btn = e.target.closest('[data-tab]');
@@ -940,67 +1289,117 @@
     });
 
     $('#btnSettings').addEventListener('click', function () { switchTab('settings'); });
-    $('#btnDashRefresh').addEventListener('click', function () {
-      if (token) pullRemote(true);
-      else { renderDash(); toast('Data lokal dimuat ulang.', 'ok'); }
-    });
+    $('#btnDashReport').addEventListener('click', function () { switchTab('report'); });
+    $('#btnSalesReport').addEventListener('click', function () { switchTab('report'); });
 
-    $('#salesDate').addEventListener('change', function () {
-      var v = this.value;
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
-      salesDate = v;
-      renderSales();
+    $('#btnPrevMonth').addEventListener('click', function () {
+      period = shiftMonth(period, -1);
+      renderAll();
     });
-    $('#btnToday').addEventListener('click', function () {
-      salesDate = todayISO();
-      renderSales();
+    $('#btnNextMonth').addEventListener('click', function () {
+      period = shiftMonth(period, 1);
+      renderAll();
+    });
+    $('#btnThisMonth').addEventListener('click', function () {
+      period = currentMonth();
+      renderAll();
+    });
+    $('#monthPicker').addEventListener('change', function () {
+      var v = this.value;
+      if (!validMonth(v)) return;
+      period = v;
+      renderAll();
     });
 
     document.addEventListener('click', function (e) {
-      var add = e.target.closest('[data-add-jenis]');
-      if (add) { openAddForm(add.getAttribute('data-add-jenis')); return; }
-      var cancel = e.target.closest('[data-cancel-add]');
-      if (cancel) { cancel.closest('form').hidden = true; return; }
-      var del = e.target.closest('[data-del-jenis]');
-      if (del) { deleteJenis(del.getAttribute('data-del-jenis')); return; }
-      var edit = e.target.closest('[data-edit-jenis]');
-      if (edit) { editJenis(edit.getAttribute('data-edit-jenis')); return; }
+      var addGroupBtn = e.target.closest('[data-add-group]');
+      if (addGroupBtn) { openGroupForm(addGroupBtn.getAttribute('data-add-group')); return; }
+
+      var cancelGroup = e.target.closest('[data-cancel-group]');
+      if (cancelGroup) { cancelGroup.closest('form').hidden = true; return; }
+
+      var addItemBtn = e.target.closest('[data-add-item]');
+      if (addItemBtn) {
+        openItemForm(addItemBtn.getAttribute('data-cat'), addItemBtn.getAttribute('data-add-item'));
+        return;
+      }
+
+      var cancelItem = e.target.closest('[data-cancel-item]');
+      if (cancelItem) { cancelItem.closest('form').hidden = true; return; }
+
+      var editGroupBtn = e.target.closest('[data-edit-group]');
+      if (editGroupBtn) {
+        editGroup(editGroupBtn.getAttribute('data-cat'), editGroupBtn.getAttribute('data-edit-group'));
+        return;
+      }
+
+      var delGroupBtn = e.target.closest('[data-del-group]');
+      if (delGroupBtn) {
+        deleteGroup(delGroupBtn.getAttribute('data-cat'), delGroupBtn.getAttribute('data-del-group'));
+        return;
+      }
+
+      var editItemBtn = e.target.closest('[data-edit-item]');
+      if (editItemBtn) { editItem(editItemBtn.getAttribute('data-edit-item')); return; }
+
+      var delItemBtn = e.target.closest('[data-del-item]');
+      if (delItemBtn) { deleteItem(delItemBtn.getAttribute('data-del-item')); return; }
+
       var addStockBtn = e.target.closest('[data-add-stock]');
       if (addStockBtn) { addStock(addStockBtn.getAttribute('data-add-stock')); return; }
-      var delStock = e.target.closest('[data-del-stock]');
-      if (delStock) { deleteStock(delStock.getAttribute('data-cat'), delStock.getAttribute('data-del-stock')); }
+
+      var delStockBtn = e.target.closest('[data-del-stock]');
+      if (delStockBtn) {
+        deleteStock(delStockBtn.getAttribute('data-cat'), delStockBtn.getAttribute('data-del-stock'));
+      }
     });
 
     document.addEventListener('submit', function (e) {
-      var form = e.target.closest('form[data-form]');
-      if (!form) return;
-      e.preventDefault();
-      var group = form.getAttribute('data-form');
-      var input = form.querySelector('input');
-      if (addJenis(group, input.value)) {
-        form.hidden = true;
-        form.reset();
-        commitChange(renderSales);
-        toast('Jenis ditambahkan.', 'ok');
-      } else {
-        input.focus();
+      var groupForm = e.target.closest('form[data-group-form]');
+      if (groupForm) {
+        e.preventDefault();
+        var cat = groupForm.getAttribute('data-group-form');
+        var input = groupForm.querySelector('input[type="text"]');
+        var flat = groupForm.querySelector('[data-flat-input]');
+        var g = addGroup(cat, input.value, flat && flat.checked);
+        if (g) {
+          groupForm.hidden = true;
+          groupForm.reset();
+          pendingFocus = { kind: 'item-form', groupId: g.id };
+          commitChange(renderSales);
+          toast('Grup ditambahkan. Sekarang tambah produknya.', 'ok');
+        } else {
+          input.focus();
+        }
+        return;
+      }
+
+      var itemForm = e.target.closest('form[data-item-form]');
+      if (itemForm) {
+        e.preventDefault();
+        var itemCat = itemForm.getAttribute('data-cat');
+        var groupId = itemForm.getAttribute('data-item-form');
+        var itemInput = itemForm.querySelector('input[type="text"]');
+        var item = addItem(itemCat, groupId, itemInput.value);
+        if (item) {
+          itemForm.hidden = true;
+          itemForm.reset();
+          pendingFocus = { kind: 'sale', id: item.id };
+          commitChange(renderSales);
+          toast('Produk ditambahkan.', 'ok');
+        } else {
+          itemInput.focus();
+        }
       }
     });
 
     document.addEventListener('input', function (e) {
       var el = e.target;
 
-      if (el.matches('[data-sale-id]')) {
+      if (el.matches('[data-sale-item]')) {
         var clean = digits(el.value);
         if (el.value !== clean) el.value = clean;
-        var id = el.getAttribute('data-sale-id');
-        var cat = el.getAttribute('data-cat');
-        if (!data.sales[salesDate]) data.sales[salesDate] = { VCR: {}, SP: {} };
-        var rec = data.sales[salesDate];
-        if (!rec[cat]) rec[cat] = {};
-        var n = qtyNum(clean);
-        if (n > 0) rec[cat][id] = n;
-        else delete rec[cat][id];
+        setSale(period, el.getAttribute('data-sale-item'), qtyNum(clean));
         updateSalesTotals();
         commitChange();
         return;
@@ -1018,12 +1417,90 @@
 
       if (el.matches('[data-stock-name]')) {
         var foundName = findStock(el.getAttribute('data-cat'), el.getAttribute('data-stock-name'));
-        if (foundName) foundName.item.name = el.value.slice(0, 60);
+        if (foundName) foundName.item.name = el.value.slice(0, 80);
         commitChange();
       }
     });
 
+    document.addEventListener('change', function (e) {
+      var flat = e.target.closest('[data-group-flat]');
+      if (flat) {
+        var found = findGroup(flat.getAttribute('data-cat'), flat.getAttribute('data-group-flat'));
+        if (found) {
+          found.group.flat = flat.checked;
+          commitChange(renderReport);
+          toast(flat.checked ? 'Judul grup disembunyikan di laporan.' : 'Judul grup ditampilkan di laporan.', 'ok');
+        }
+        return;
+      }
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') return;
+      var el = e.target;
+
+      if (el.matches('[data-sale-item]')) {
+        e.preventDefault();
+        var sales = $$('#tab-sales [data-sale-item]');
+        var idx = sales.indexOf(el);
+        var next = e.shiftKey ? sales[idx - 1] : sales[idx + 1];
+        if (next) { next.focus(); next.select(); }
+        else { el.blur(); }
+        return;
+      }
+
+      if (el.matches('[data-stock-name]')) {
+        e.preventDefault();
+        var row = el.closest('.stock-row');
+        var q = row && row.querySelector('[data-stock-qty]');
+        if (q) { q.focus(); q.select(); }
+        return;
+      }
+
+      if (el.matches('[data-stock-qty]')) {
+        e.preventDefault();
+        var qtys = $$('#tab-stock [data-stock-qty]');
+        var qi = qtys.indexOf(el);
+        var qn = e.shiftKey ? qtys[qi - 1] : qtys[qi + 1];
+        if (qn) { qn.focus(); qn.select(); }
+        else { el.blur(); }
+      }
+    });
+
+    document.addEventListener('focusin', function (e) {
+      if (e.target.matches('[data-sale-item], [data-stock-qty]') && e.target.value) {
+        e.target.select();
+      }
+    });
+
+    document.addEventListener('blur', function (e) {
+      if (e.target.matches && e.target.matches('[data-sale-item], [data-stock-qty]') && qtyNum(e.target.value) === 0) {
+        e.target.value = '';
+      }
+    }, true);
+
+    $('#btnCopyReport').addEventListener('click', copyReport);
+    $('#btnCopyReport2').addEventListener('click', copyReport);
+    $('#btnDownloadReport').addEventListener('click', downloadReport);
+
+    $('#onlySold').addEventListener('change', function () {
+      onlySold = this.checked;
+      renderReport();
+    });
+    $('#includeTotals').addEventListener('change', function () {
+      includeTotals = this.checked;
+      renderReport();
+    });
+
     /* settings */
+    $('#btnSaveBranch').addEventListener('click', function () {
+      var name = $('#cfgBranchName').value.trim().slice(0, 40) || 'HMCRG';
+      data.branch = name;
+      commitChange(renderReport);
+      renderSettingsStatus();
+      toast('Nama cabang disimpan.', 'ok');
+    });
+
     $('#btnToggleToken').addEventListener('click', function () {
       var input = $('#cfgToken');
       var show = input.type === 'password';
@@ -1038,7 +1515,7 @@
       token = $('#cfgToken').value.trim();
       if (!token) { toast('Isi token GitHub dulu.', 'error'); return; }
       saveConfig();
-      if (!confirm('Ambil data terbaru dari GitHub?\nPerubahan lokal yang belum terkirim bisa tertimpa.')) return;
+      if (!window.confirm('Ambil data terbaru dari GitHub?\nPerubahan lokal yang belum terkirim bisa tertimpa.')) return;
       clearTimeout(saveTimer);
       pullRemote(true);
     });
@@ -1052,7 +1529,7 @@
     });
 
     $('#btnForget').addEventListener('click', function () {
-      if (!confirm('Hapus token dari browser ini? Data lokal tetap ada.')) return;
+      if (!window.confirm('Hapus token dari browser ini? Data lokal tetap ada.')) return;
       token = '';
       connInfo = 'Token dihapus. Mode lokal.';
       saveConfig();
@@ -1072,9 +1549,10 @@
   /* ---------------- init ---------------- */
   function init() {
     loadState();
-    $('#salesDate').value = salesDate;
     bindEvents();
     renderAll();
+    if (!token) setPill('', 'Lokal');
+    renderSettingsStatus();
     initialSync();
   }
 
