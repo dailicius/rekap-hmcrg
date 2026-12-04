@@ -660,7 +660,7 @@ code {
 .group-rows { display: flex; flex-direction: column; }
 .item-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 76px;
+  grid-template-columns: minmax(0, 1fr) auto 116px;
   align-items: center;
   gap: 6px;
   padding: 5px 0;
@@ -882,3 +882,100 @@ kbd {
   place-items: center;
 }
 .chip-x:hover { background: var(--danger-soft); color: var(--danger); }
+
+/* ============================================================
+   v4 — entri qty berulang tanpa tanggal + modal
+   ============================================================ */
+
+.entry-add { display: flex; align-items: center; gap: 4px; }
+.entry-add .qty { width: 76px; height: 34px; font-size: 14px; text-align: center; }
+.entry-add-btn {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--accent);
+  border-radius: 9px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 18px;
+  line-height: 1;
+  transition: .15s ease;
+}
+.entry-add-btn:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.entry-add-btn:active { transform: translateY(1px); }
+
+.sale-chip { padding: 1px 3px 1px 8px; }
+.sale-chip-qty { min-width: 12px; text-align: right; }
+
+/* ---------- modal ---------- */
+body.modal-open { overflow: hidden; }
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(23, 32, 26, .42);
+  backdrop-filter: blur(3px);
+  opacity: 0;
+  transition: opacity .16s ease;
+}
+.modal-backdrop.show { opacity: 1; }
+.modal {
+  width: 100%;
+  max-width: 400px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 18px;
+  box-shadow: 0 24px 70px rgba(23, 32, 26, .24);
+  transform: translateY(8px) scale(.98);
+  transition: transform .18s ease;
+}
+.modal-backdrop.show .modal { transform: none; }
+.modal-head { display: flex; align-items: center; gap: 10px; }
+.modal-icon {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 800;
+}
+.modal h3 { font-size: 16px; font-weight: 750; letter-spacing: -.01em; }
+.modal-msg {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+  white-space: pre-line;
+}
+.modal-input {
+  width: 100%;
+  height: 42px;
+  margin-top: 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  padding: 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.modal-input:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn-danger:hover { background: #991b1b; border-color: #991b1b; }
+
+@media (max-width: 620px) {
+  .item-row { grid-template-columns: minmax(0, 1fr) auto 108px; }
+  .entry-add .qty { width: 68px; }
+  .modal { padding: 16px; border-radius: 16px; }
+}
+.modal-icon.is-danger { background: var(--danger-soft); color: var(--danger); }

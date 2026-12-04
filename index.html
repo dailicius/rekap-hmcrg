@@ -7,7 +7,7 @@
   <meta name="description" content="Rekap penjualan bulanan SP & VCR — HMCRG.">
   <meta name="theme-color" content="#f6f7f4">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/styles.css?v=5">
+  <link rel="stylesheet" href="assets/styles.css?v=6">
 </head>
 <body>
   <header class="topbar">
@@ -84,24 +84,14 @@
       <div class="page-head">
         <div>
           <h2>Penjualan</h2>
-          <p id="salesMonthLabel">Isi qty untuk tanggal yang dipilih. Ganti tanggal untuk menambah entri lagi.</p>
+          <p id="salesMonthLabel">Isi qty sebanyak transaksi. Satu produk boleh punya banyak entri.</p>
         </div>
         <div class="head-actions">
           <button type="button" class="btn btn-ghost" id="btnSalesReport">Lihat laporan</button>
         </div>
       </div>
 
-      <div class="sales-datebar">
-        <label class="date-field">
-          <span>Tanggal</span>
-          <input type="date" id="saleDate">
-        </label>
-        <button type="button" class="btn btn-ghost btn-sm" id="btnSaleToday">Hari ini</button>
-        <span class="date-note">Qty masuk ke tanggal ini. Ganti tanggal untuk entri berikutnya; total bulan dijumlah otomatis.</span>
-      </div>
-
       <div class="stat-strip">
-        <div><span>Tanggal ini</span><strong id="salesDayTotal">0</strong></div>
         <div><span>SP bulan</span><strong id="salesSpTotal">0</strong></div>
         <div><span>VCR bulan</span><strong id="salesVcrTotal">0</strong></div>
         <div class="strip-total"><span>Total bulan</span><strong id="salesGrandTotal">0</strong></div>
@@ -110,7 +100,7 @@
       <div class="section-title section-title-row">
         <div>
           <h3><span class="tag tag-sp">SP</span> Produk SP</h3>
-          <p>Grup operator, lalu isi qty tiap produk per tanggal.</p>
+          <p>Grup operator, lalu tambahkan qty tiap produk.</p>
         </div>
         <button type="button" class="btn btn-ghost btn-sm" data-add-group="SP">+ Tambah grup</button>
       </div>
@@ -125,7 +115,7 @@
       <div class="section-title section-title-row">
         <div>
           <h3><span class="tag tag-vcr">VCR</span> Produk VCR</h3>
-          <p>Grup VCR, lalu isi qty tiap produk per tanggal.</p>
+          <p>Grup VCR, lalu tambahkan qty tiap produk.</p>
         </div>
         <button type="button" class="btn btn-ghost btn-sm" data-add-group="VCR">+ Tambah grup</button>
       </div>
@@ -137,7 +127,7 @@
       </form>
       <div class="group-grid" id="vcrGroups"></div>
 
-      <p class="key-hint">Tekan <kbd>Enter</kbd> untuk pindah ke kolom qty berikutnya. Ganti tanggal untuk menambah entri lagi; semua tanggal dijumlah otomatis.</p>
+      <p class="key-hint">Ketik qty lalu tekan <kbd>Enter</kbd> atau tombol <strong>+</strong> untuk menambah entri. Bisa berkali-kali untuk produk yang sama; total bulan dijumlah otomatis.</p>
     </section>
 
     <!-- PENGATURAN -->
@@ -224,12 +214,27 @@
         <p class="hint">Jangan pakai token yang punya akses ke semua repo. Token ini setara kunci database.</p>
       </div>
 
-      <p class="app-foot">Rekap HMCRG · v<span id="appVersion">3.1.0</span> · data milik HM Caringin</p>
+      <p class="app-foot">Rekap HMCRG · v<span id="appVersion">4.0.0</span> · data milik HM Caringin</p>
     </section>
   </main>
 
+  <div class="modal-backdrop" id="modal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-head">
+        <span class="modal-icon" id="modalIcon" aria-hidden="true">!</span>
+        <h3 id="modalTitle">Konfirmasi</h3>
+      </div>
+      <p class="modal-msg" id="modalMsg"></p>
+      <input class="modal-input" type="text" id="modalInput" autocomplete="off" spellcheck="false" hidden>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="modalCancel">Batal</button>
+        <button type="button" class="btn btn-primary" id="modalOk">OK</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="assets/app.js?v=7"></script>
+  <script src="assets/app.js?v=8"></script>
 </body>
 </html>

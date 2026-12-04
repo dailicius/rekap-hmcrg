@@ -1,17 +1,15 @@
-/* Rekap HMCRG — rekap penjualan bulanan SP/VCR per tanggal. Tanpa dependensi. */
+/* Rekap HMCRG — rekap penjualan bulanan SP/VCR. Tanpa dependensi. */
 (function () {
   'use strict';
 
-  var LS_DATA = 'rekap_hmcrg_data_v4';
-  var LS_CFG = 'rekap_hmcrg_cfg_v3';
+  var LS_DATA = 'rekap_hmcrg_data_v5';
+  var LS_CFG = 'rekap_hmcrg_cfg_v4';
   var LS_TOKEN = 'rekap_hmcrg_token_v1';
 
   var CATS = ['SP', 'VCR'];
   var MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-  var MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-    'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-  var APP_VERSION = '3.1.0';
+  var APP_VERSION = '4.0.0';
 
   var DEFAULT_CFG = {
     owner: 'dailicius',
@@ -55,11 +53,6 @@
     return d.getFullYear() + '-' + pad(d.getMonth() + 1);
   }
 
-  function todayISO() {
-    var d = new Date();
-    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-  }
-
   function monthToDate(m) {
     var p = String(m).split('-');
     return new Date(Number(p[0]), Number(p[1]) - 1, 1);
@@ -78,16 +71,6 @@
   }
 
   function validMonth(m) { return /^\d{4}-(0[1-9]|1[0-2])$/.test(String(m)); }
-
-  function daysInMonth(m) {
-    var p = String(m).split('-');
-    return new Date(Number(p[0]), Number(p[1]), 0).getDate();
-  }
-
-  function dateInPeriod(date, m) {
-    return /^\d{4}-\d{2}-\d{2}$/.test(String(date)) &&
-      validMonth(m) && String(date).slice(0, 7) === m;
-  }
 
   function timeNow() {
     try {
@@ -183,7 +166,7 @@
 
   function defaultData() {
     return {
-      version: 4,
+      version: 5,
       updatedAt: new Date().toISOString(),
       catalog: {
         SP: cloneGroups(DEFAULT_SP),
@@ -198,7 +181,6 @@
   var data, cfg, token;
   var tab = 'report';
   var period = currentMonth();
-  var saleDate = '';
   var onlySold = false;
   var includeTotals = false;
   var hasLocalData = false;
@@ -263,42 +245,47 @@
     var out = {};
     if (!rawSales || typeof rawSales !== 'object') return out;
 
+    function pushEntry(bucket, id, val) {
+      if (!known[id]) return;
+      var q = parseInt(val, 10);
+      if (!isFinite(q) || q <= 0) return;
+      if (!bucket[id]) bucket[id] = [];
+      bucket[id].push(Math.min(q, 999999999));
+    }
+
     Object.keys(rawSales).forEach(function (m) {
       if (!validMonth(m)) return;
       var rec = rawSales[m];
       if (!rec || typeof rec !== 'object') return;
 
-      var days = {};
+      var clean = {};
       var keys = Object.keys(rec);
       var hasDayMap = keys.some(function (k) {
         return /^\d{2}$/.test(k) && rec[k] && typeof rec[k] === 'object';
       });
 
-      function cleanItems(obj) {
-        var clean = {};
-        Object.keys(obj).forEach(function (id) {
-          if (!known[id]) return;
-          var q = parseInt(obj[id], 10);
-          if (isFinite(q) && q > 0) clean[id] = Math.min(q, 999999999);
-        });
-        return clean;
-      }
-
       if (hasDayMap) {
-        keys.forEach(function (d) {
-          if (!/^(0[1-9]|[12]\d|3[01])$/.test(d)) return;
-          if (Number(d) > daysInMonth(m)) return;
-          if (!rec[d] || typeof rec[d] !== 'object') return;
-          var clean = cleanItems(rec[d]);
-          if (Object.keys(clean).length) days[d] = clean;
+        /* format lama: sales[bulan][tanggal][produk] = qty */
+        keys.filter(function (k) { return /^\d{2}$/.test(k); }).sort().forEach(function (d) {
+          var day = rec[d];
+          if (!day || typeof day !== 'object') return;
+          Object.keys(day).forEach(function (id) { pushEntry(clean, id, day[id]); });
         });
       } else {
-        /* data lama: qty bulanan tanpa tanggal -> taruh di tanggal 1 */
-        var legacy = cleanItems(rec);
-        if (Object.keys(legacy).length) days['01'] = legacy;
+        /* format baru: sales[bulan][produk] = [qty, qty, ...] */
+        keys.forEach(function (id) {
+          var v = rec[id];
+          if (Array.isArray(v)) {
+            v.forEach(function (q) { pushEntry(clean, id, q); });
+          } else if (v && typeof v === 'object') {
+            Object.keys(v).forEach(function (q) { pushEntry(clean, id, v[q]); });
+          } else {
+            pushEntry(clean, id, v);
+          }
+        });
       }
 
-      if (Object.keys(days).length) out[m] = days;
+      if (Object.keys(clean).length) out[m] = clean;
     });
 
     return out;
@@ -321,7 +308,7 @@
     });
 
     return {
-      version: 4,
+      version: 5,
       updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
       catalog: catalog,
       sales: normalizeSales(raw.sales, known),
@@ -330,9 +317,9 @@
   }
 
   function loadState() {
-    cfg = Object.assign({}, DEFAULT_CFG, readJSON(LS_CFG, {}));
+    cfg = Object.assign({}, DEFAULT_CFG, readJSON(LS_CFG, readJSON('rekap_hmcrg_cfg_v3', {})));
     token = localStorage.getItem(LS_TOKEN) || '';
-    var raw = readJSON(LS_DATA, null);
+    var raw = readJSON(LS_DATA, readJSON('rekap_hmcrg_data_v4', null));
     hasLocalData = !!raw;
     data = normalizeData(raw);
   }
@@ -552,17 +539,13 @@
   /* ---------------- totals ---------------- */
   function monthSales(m) { return data.sales[m] || {}; }
 
-  function daySales(m, d) { return monthSales(m)[d] || {}; }
-
-  function itemDayQty(m, d, id) { return qtyNum(daySales(m, d)[id]); }
+  function itemEntries(m, id) {
+    var arr = monthSales(m)[id];
+    return Array.isArray(arr) ? arr.slice() : [];
+  }
 
   function itemQty(m, id) {
-    var days = monthSales(m);
-    var total = 0;
-    Object.keys(days).forEach(function (d) {
-      total += qtyNum(days[d][id]);
-    });
-    return total;
+    return itemEntries(m, id).reduce(function (sum, q) { return sum + qtyNum(q); }, 0);
   }
 
   function groupTotal(group, m) {
@@ -575,71 +558,29 @@
 
   function grandTotal(m) { return catTotal('SP', m) + catTotal('VCR', m); }
 
-  function itemEntries(m, id) {
-    var days = monthSales(m);
-    var out = [];
-    Object.keys(days).sort().forEach(function (d) {
-      var q = qtyNum(days[d][id]);
-      if (q > 0) out.push({ day: d, qty: q });
-    });
-    return out;
+  function itemBreakdown(m, id) {
+    return itemEntries(m, id).map(function (q) { return qtyNum(q); })
+      .filter(function (q) { return q > 0; }).join(' + ');
   }
 
-  function itemDateBreakdown(m, id) {
-    return itemEntries(m, id).map(function (e) {
-      return Number(e.day) + ': ' + e.qty;
-    }).join(' · ');
-  }
-
-  function dayLabel(day) {
-    var p = String(period).split('-');
-    var mo = Number(p[1]) - 1;
-    return Number(day) + ' ' + (MONTHS_SHORT[mo] || '');
-  }
-
-  function groupDayTotal(group, m, d) {
-    var rec = daySales(m, d);
-    return group.items.reduce(function (sum, it) { return sum + qtyNum(rec[it.id]); }, 0);
-  }
-
-  function catDayTotal(cat, m, d) {
-    return data.catalog[cat].reduce(function (sum, g) { return sum + groupDayTotal(g, m, d); }, 0);
-  }
-
-  function dayTotal(m, d) { return catDayTotal('SP', m, d) + catDayTotal('VCR', m, d); }
-
-  function dayKey() {
-    return /^\d{4}-\d{2}-\d{2}$/.test(saleDate) ? saleDate.slice(8, 10) : '01';
-  }
-
-  function setSale(m, d, id, q) {
-    if (q > 0) {
-      if (!data.sales[m]) data.sales[m] = {};
-      if (!data.sales[m][d]) data.sales[m][d] = {};
-      data.sales[m][d][id] = q;
-      return;
-    }
-    if (!data.sales[m]) return;
-    if (data.sales[m][d]) {
-      delete data.sales[m][d][id];
-      if (!Object.keys(data.sales[m][d]).length) delete data.sales[m][d];
-    }
-    if (!Object.keys(data.sales[m]).length) delete data.sales[m];
+  function addSaleEntry(id, q) {
+    q = qtyNum(q);
+    if (!q) return false;
+    if (!data.sales[period]) data.sales[period] = {};
+    if (!Array.isArray(data.sales[period][id])) data.sales[period][id] = [];
+    data.sales[period][id].push(q);
+    return true;
   }
 
   function removeSalesFor(ids) {
     var set = {};
     ids.forEach(function (id) { set[id] = true; });
     Object.keys(data.sales).forEach(function (m) {
-      var days = data.sales[m];
-      Object.keys(days).forEach(function (d) {
-        var rec = days[d];
-        Object.keys(rec).forEach(function (id) {
-          if (set[id]) delete rec[id];
-        });
-        if (!Object.keys(rec).length) delete days[d];
+      var rec = data.sales[m];
+      Object.keys(rec).forEach(function (id) {
+        if (set[id]) delete rec[id];
       });
-      if (!Object.keys(days).length) delete data.sales[m];
+      if (!Object.keys(rec).length) delete data.sales[m];
     });
   }
 
@@ -669,25 +610,11 @@
   }
 
   /* ---------------- render: period + sales ---------------- */
-  function ensureSaleDate() {
-    if (!dateInPeriod(saleDate, period)) {
-      saleDate = period === currentMonth() ? todayISO() : period + '-01';
-    }
-  }
-
   function renderPeriod() {
     var picker = $('#monthPicker');
     if (picker) picker.value = period;
     var label = $('#periodLabel');
     if (label) label.textContent = monthLabel(period);
-
-    ensureSaleDate();
-    var dateInput = $('#saleDate');
-    if (dateInput) {
-      dateInput.min = period + '-01';
-      dateInput.max = period + '-' + pad(daysInMonth(period));
-      dateInput.value = saleDate;
-    }
   }
 
   function groupCardHTML(cat, g) {
@@ -720,20 +647,19 @@
   }
 
   function historyHTML(id) {
-    return itemEntries(period, id).map(function (e) {
+    return itemEntries(period, id).map(function (q, idx) {
+      var n = qtyNum(q);
       return '<span class="sale-chip">' +
-        '<span class="sale-chip-date">' + esc(dayLabel(e.day)) + '</span>' +
-        '<span class="sale-chip-qty">' + num(e.qty) + '</span>' +
-        '<button type="button" class="chip-x" data-del-entry="' + esc(id) + '" data-day="' + esc(e.day) +
-        '" title="Hapus entri ' + esc(dayLabel(e.day)) + '">&times;</button>' +
+        '<span class="sale-chip-qty">' + num(n) + '</span>' +
+        '<button type="button" class="chip-x" data-del-entry="' + esc(id) + '" data-entry-index="' + idx +
+        '" title="Hapus entri ' + num(n) + '">&times;</button>' +
         '</span>';
     }).join('');
   }
 
   function itemRowHTML(cat, g, it) {
-    var dq = itemDayQty(period, dayKey(), it.id);
     var mq = itemQty(period, it.id);
-    var breakdown = itemDateBreakdown(period, it.id);
+    var breakdown = itemBreakdown(period, it.id);
     return '<div class="item-block" data-item-block="' + esc(it.id) + '">' +
       '<div class="item-row">' +
       '<div class="sale-label">' +
@@ -746,8 +672,11 @@
       '<button type="button" class="mini" data-edit-item="' + esc(it.id) + '" data-cat="' + cat + '" data-group="' + esc(g.id) + '" title="Ubah nama produk">&#9998;</button>' +
       '<button type="button" class="mini is-danger" data-del-item="' + esc(it.id) + '" data-cat="' + cat + '" data-group="' + esc(g.id) + '" title="Hapus produk">&#215;</button>' +
       '</div>' +
-      '<input class="qty" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="9" value="' + (dq > 0 ? dq : '') + '" placeholder="0" ' +
-      'data-sale-item="' + esc(it.id) + '" data-cat="' + cat + '" aria-label="Qty ' + esc(it.name) + '">' +
+      '<div class="entry-add">' +
+      '<input class="qty" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="9" value="" placeholder="0" ' +
+      'data-entry-input="' + esc(it.id) + '" aria-label="Tambah qty ' + esc(it.name) + '">' +
+      '<button type="button" class="entry-add-btn" data-add-entry="' + esc(it.id) + '" title="Tambah entri" aria-label="Tambah entri">&plus;</button>' +
+      '</div>' +
       '</div>' +
       '<div class="sale-history" data-history-for="' + esc(it.id) + '"' + (mq > 0 ? '' : ' hidden') + '>' +
       historyHTML(it.id) + '</div>' +
@@ -756,7 +685,7 @@
 
   function renderSales() {
     var label = $('#salesMonthLabel');
-    if (label) label.textContent = monthLabel(period) + ' · qty per tanggal';
+    if (label) label.textContent = monthLabel(period) + ' · isi qty sebanyak yang dijual';
 
     var spHost = $('#spGroups');
     if (spHost) {
@@ -777,7 +706,6 @@
   }
 
   function updateSalesTotals() {
-    var d = dayKey();
     var sp = catTotal('SP', period);
     var vcr = catTotal('VCR', period);
 
@@ -785,7 +713,6 @@
       var el = $(sel);
       if (el) el.textContent = num(val);
     };
-    setText('#salesDayTotal', dayTotal(period, d));
     setText('#salesSpTotal', sp);
     setText('#salesVcrTotal', vcr);
     setText('#salesGrandTotal', sp + vcr);
@@ -798,7 +725,7 @@
     $$('[data-month-item]').forEach(function (el) {
       var id = el.getAttribute('data-month-item');
       var q = itemQty(period, id);
-      var breakdown = itemDateBreakdown(period, id);
+      var breakdown = itemBreakdown(period, id);
       el.textContent = num(q);
       el.title = 'Total bulan ini' + (breakdown ? ': ' + breakdown : '');
       if (q > 0) el.removeAttribute('hidden');
@@ -918,8 +845,8 @@
     var plan = pendingFocus;
     pendingFocus = null;
     var el = null;
-    if (plan.kind === 'sale') {
-      el = $('[data-sale-item="' + plan.id + '"]');
+    if (plan.kind === 'entry') {
+      el = $('[data-entry-input="' + plan.id + '"]');
     } else if (plan.kind === 'item-form') {
       var form = $('form[data-item-form="' + plan.groupId + '"]');
       if (form) {
@@ -941,6 +868,90 @@
     el.className = 'toast show' + (kind === 'error' ? ' is-error' : kind === 'ok' ? ' is-ok' : '');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { el.className = 'toast'; }, 3400);
+  }
+
+  /* ---------------- modal ---------------- */
+  var modalResolve = null;
+
+  function closeModal(result) {
+    var back = $('#modal');
+    if (!back || back.hasAttribute('hidden')) return;
+    back.classList.remove('show');
+    back.setAttribute('hidden', '');
+    document.body.classList.remove('modal-open');
+    if (modalResolve) {
+      var fn = modalResolve;
+      modalResolve = null;
+      fn(result);
+    }
+  }
+
+  function openModal(opts) {
+    opts = opts || {};
+    return new Promise(function (resolve) {
+      var back = $('#modal');
+      if (!back) {
+        resolve(window.confirm(opts.message || opts.title || '') ? (opts.input ? window.prompt(opts.title, opts.value) : true) : null);
+        return;
+      }
+      if (modalResolve) closeModal(null);
+
+      var titleEl = $('#modalTitle');
+      var msgEl = $('#modalMsg');
+      var inputEl = $('#modalInput');
+      var okBtn = $('#modalOk');
+      var cancelBtn = $('#modalCancel');
+      var iconEl = $('#modalIcon');
+
+      titleEl.textContent = opts.title || 'Konfirmasi';
+      iconEl.textContent = opts.input ? '\u270E' : (opts.danger ? '!' : '?');
+      iconEl.className = 'modal-icon' + (opts.danger ? ' is-danger' : '');
+      if (opts.message) {
+        msgEl.textContent = opts.message;
+        msgEl.hidden = false;
+      } else {
+        msgEl.hidden = true;
+      }
+      if (opts.input) {
+        inputEl.hidden = false;
+        inputEl.value = opts.value == null ? '' : String(opts.value);
+        inputEl.placeholder = opts.placeholder || '';
+        inputEl.maxLength = opts.maxLength || 80;
+      } else {
+        inputEl.hidden = true;
+        inputEl.value = '';
+      }
+      okBtn.textContent = opts.okText || 'OK';
+      cancelBtn.textContent = opts.cancelText || 'Batal';
+      okBtn.className = 'btn ' + (opts.danger ? 'btn-danger' : 'btn-primary');
+      cancelBtn.hidden = !!opts.alert;
+
+      back.removeAttribute('hidden');
+      document.body.classList.add('modal-open');
+      if (window.requestAnimationFrame) {
+        window.requestAnimationFrame(function () { back.classList.add('show'); });
+      } else {
+        back.classList.add('show');
+      }
+
+      modalResolve = resolve;
+      setTimeout(function () {
+        if (opts.input) { inputEl.focus(); inputEl.select(); }
+        else okBtn.focus();
+      }, 40);
+    });
+  }
+
+  function modalConfirm(title, message, opts) {
+    return openModal(Object.assign({ title: title, message: message }, opts || {}));
+  }
+
+  function modalPrompt(title, message, value, opts) {
+    return openModal(Object.assign({
+      title: title, message: message, input: true, value: value
+    }, opts || {})).then(function (v) {
+      return v === null ? null : String(v).trim();
+    });
   }
 
   function commitChange(render) {
@@ -1019,21 +1030,23 @@
       toast('Grup ini tetap dan tidak bisa diubah.', 'error');
       return;
     }
-    var name = window.prompt('Nama grup (tanpa awalan ' + (cat === 'SP' ? 'SP' : 'V') + ')', found.group.name);
-    if (name === null) return;
-    name = String(name).trim();
-    if (!name) return;
-    var dup = found.list.some(function (g) {
-      return g !== found.group && g.name.toLowerCase() === name.toLowerCase();
+    var prefix = cat === 'SP' ? 'SP' : 'V';
+    modalPrompt('Ubah nama grup', 'Nama tanpa awalan "' + prefix + '".', found.group.name, {
+      okText: 'Simpan', maxLength: 48
+    }).then(function (name) {
+      if (name === null || !name) return;
+      var dup = found.list.some(function (g) {
+        return g !== found.group && g.name.toLowerCase() === name.toLowerCase();
+      });
+      if (dup) {
+        toast('Nama grup itu sudah dipakai.', 'error');
+        return;
+      }
+      found.group.name = name.slice(0, 48);
+      commitChange(renderSales);
+      renderReport();
+      toast('Nama grup diperbarui.', 'ok');
     });
-    if (dup) {
-      toast('Nama grup itu sudah dipakai.', 'error');
-      return;
-    }
-    found.group.name = name.slice(0, 48);
-    commitChange(renderSales);
-    renderReport();
-    toast('Nama grup diperbarui.', 'ok');
   }
 
   function deleteGroup(cat, id) {
@@ -1044,54 +1057,73 @@
       return;
     }
     var g = found.group;
-    if (!window.confirm('Hapus grup "' + g.name + '"?\nSemua produk dan qty-nya di semua bulan ikut terhapus.')) return;
-    removeSalesFor(g.items.map(function (it) { return it.id; }));
-    found.list.splice(found.index, 1);
-    commitChange(renderSales);
-    renderReport();
-    toast('Grup dihapus.', 'ok');
+    modalConfirm('Hapus grup?',
+      'Grup "' + g.name + '" beserta semua produk dan qty-nya di semua bulan akan dihapus.',
+      { okText: 'Hapus', danger: true }
+    ).then(function (ok) {
+      if (!ok) return;
+      removeSalesFor(g.items.map(function (it) { return it.id; }));
+      found.list.splice(found.index, 1);
+      commitChange(renderSales);
+      renderReport();
+      toast('Grup dihapus.', 'ok');
+    });
   }
 
   function editItem(id) {
     var found = findItem(id);
     if (!found) return;
-    var name = window.prompt('Nama produk', found.item.name);
-    if (name === null) return;
-    name = String(name).trim();
-    if (!name) return;
-    var dup = found.list.some(function (it) {
-      return it !== found.item && it.name.toLowerCase() === name.toLowerCase();
+    modalPrompt('Ubah nama produk', '', found.item.name, { okText: 'Simpan' }).then(function (name) {
+      if (name === null || !name) return;
+      var dup = found.list.some(function (it) {
+        return it !== found.item && it.name.toLowerCase() === name.toLowerCase();
+      });
+      if (dup) {
+        toast('Nama produk itu sudah ada.', 'error');
+        return;
+      }
+      found.item.name = name.slice(0, 80);
+      commitChange(renderSales);
+      renderReport();
+      toast('Nama produk diperbarui.', 'ok');
     });
-    if (dup) {
-      toast('Nama produk itu sudah ada.', 'error');
-      return;
-    }
-    found.item.name = name.slice(0, 80);
-    commitChange(renderSales);
-    renderReport();
-    toast('Nama produk diperbarui.', 'ok');
   }
 
   function deleteItem(id) {
     var found = findItem(id);
     if (!found) return;
-    if (!window.confirm('Hapus produk "' + found.item.name + '"?\nQty produk ini di semua bulan ikut terhapus.')) return;
-    removeSalesFor([id]);
-    found.list.splice(found.index, 1);
-    commitChange(renderSales);
-    renderReport();
-    toast('Produk dihapus.', 'ok');
+    modalConfirm('Hapus produk?',
+      'Produk "' + found.item.name + '" dan qty-nya di semua bulan akan dihapus.',
+      { okText: 'Hapus', danger: true }
+    ).then(function (ok) {
+      if (!ok) return;
+      removeSalesFor([id]);
+      found.list.splice(found.index, 1);
+      commitChange(renderSales);
+      renderReport();
+      toast('Produk dihapus.', 'ok');
+    });
   }
 
-  function deleteSaleEntry(id, day) {
-    var rec = data.sales[period] && data.sales[period][day];
-    if (!rec || !rec[id]) return;
-    delete rec[id];
-    if (!Object.keys(rec).length) delete data.sales[period][day];
+  function submitEntry(id, value) {
+    if (!addSaleEntry(id, value)) return;
+    pendingFocus = { kind: 'entry', id: id };
+    commitChange(renderSales);
+    renderReport();
+  }
+
+  function deleteSaleEntry(id, idx) {
+    var arr = data.sales[period] && data.sales[period][id];
+    if (!Array.isArray(arr)) return;
+    idx = parseInt(idx, 10);
+    if (!isFinite(idx) || idx < 0 || idx >= arr.length) return;
+    var q = arr[idx];
+    arr.splice(idx, 1);
+    if (!arr.length) delete data.sales[period][id];
     if (!Object.keys(data.sales[period]).length) delete data.sales[period];
     commitChange(renderSales);
     renderReport();
-    toast('Entri ' + dayLabel(day) + ' dihapus.', 'ok');
+    toast('Entri ' + num(q) + ' dihapus.', 'ok');
   }
 
   function switchTab(name) {
@@ -1242,31 +1274,43 @@
 
   function importJSON(file) {
     if (!file) return;
-    if (!window.confirm('Ganti data lokal dengan isi file?\nData saat ini akan ditimpa.')) return;
-    var reader = new FileReader();
-    reader.onload = function () {
-      try {
-        var obj = JSON.parse(reader.result);
-        data = normalizeData(obj);
-        persistLocal(true);
-        renderAll();
-        commitChange();
-        toast('Data berhasil diimpor.', 'ok');
-      } catch (e) {
-        toast('File JSON tidak valid.', 'error');
-      }
-    };
-    reader.readAsText(file);
+    modalConfirm('Impor data?', 'Data lokal saat ini akan diganti dengan isi file.', {
+      okText: 'Impor', danger: true
+    }).then(function (ok) {
+      if (!ok) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        try {
+          var obj = JSON.parse(reader.result);
+          data = normalizeData(obj);
+          persistLocal(true);
+          renderAll();
+          commitChange();
+          toast('Data berhasil diimpor.', 'ok');
+        } catch (e) {
+          toast('File JSON tidak valid.', 'error');
+        }
+      };
+      reader.readAsText(file);
+    });
   }
 
   function resetData() {
-    if (!window.confirm('Reset SEMUA data rekap? Tindakan ini tidak bisa dibatalkan.')) return;
-    if (!window.confirm('Yakin? Data di GitHub juga akan ditimpa setelah tersambung.')) return;
-    data = defaultData();
-    persistLocal(true);
-    renderAll();
-    commitChange();
-    toast('Data direset.', 'ok');
+    modalConfirm('Reset semua data?', 'Seluruh rekap akan dikosongkan. Tindakan ini tidak bisa dibatalkan.', {
+      okText: 'Lanjut', danger: true
+    }).then(function (ok) {
+      if (!ok) return;
+      return modalConfirm('Yakin reset?', 'Data di GitHub juga akan ditimpa setelah tersambung.', {
+        okText: 'Reset sekarang', danger: true
+      });
+    }).then(function (ok2) {
+      if (!ok2) return;
+      data = defaultData();
+      persistLocal(true);
+      renderAll();
+      commitChange();
+      toast('Data direset.', 'ok');
+    });
   }
 
   /* ---------------- events ---------------- */
@@ -1289,7 +1333,6 @@
     });
     $('#btnThisMonth').addEventListener('click', function () {
       period = currentMonth();
-      saleDate = todayISO();
       renderAll();
     });
     $('#monthPicker').addEventListener('change', function () {
@@ -1297,25 +1340,6 @@
       if (!validMonth(v)) return;
       period = v;
       renderAll();
-    });
-
-    $('#saleDate').addEventListener('change', function () {
-      var v = this.value;
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
-      saleDate = v;
-      if (v.slice(0, 7) !== period) {
-        period = v.slice(0, 7);
-        renderAll();
-      } else {
-        renderSales();
-      }
-    });
-
-    $('#btnSaleToday').addEventListener('click', function () {
-      period = currentMonth();
-      saleDate = todayISO();
-      renderAll();
-      toast('Kembali ke tanggal hari ini.', 'ok');
     });
 
     document.addEventListener('click', function (e) {
@@ -1333,6 +1357,14 @@
 
       var cancelItem = e.target.closest('[data-cancel-item]');
       if (cancelItem) { cancelItem.closest('form').hidden = true; return; }
+
+      var addEntryBtn = e.target.closest('[data-add-entry]');
+      if (addEntryBtn) {
+        var entryId = addEntryBtn.getAttribute('data-add-entry');
+        var input = $('[data-entry-input="' + entryId + '"]');
+        submitEntry(entryId, input ? input.value : '');
+        return;
+      }
 
       var editGroupBtn = e.target.closest('[data-edit-group]');
       if (editGroupBtn) {
@@ -1354,7 +1386,7 @@
 
       var delEntryBtn = e.target.closest('[data-del-entry]');
       if (delEntryBtn) {
-        deleteSaleEntry(delEntryBtn.getAttribute('data-del-entry'), delEntryBtn.getAttribute('data-day'));
+        deleteSaleEntry(delEntryBtn.getAttribute('data-del-entry'), delEntryBtn.getAttribute('data-entry-index'));
       }
     });
 
@@ -1389,7 +1421,7 @@
         if (item) {
           itemForm.hidden = true;
           itemForm.reset();
-          pendingFocus = { kind: 'sale', id: item.id };
+          pendingFocus = { kind: 'entry', id: item.id };
           commitChange(renderSales);
           renderReport();
           toast('Produk ditambahkan.', 'ok');
@@ -1401,13 +1433,9 @@
 
     document.addEventListener('input', function (e) {
       var el = e.target;
-      if (!el.matches || !el.matches('[data-sale-item]')) return;
-
+      if (!el.matches || !el.matches('[data-entry-input]')) return;
       var clean = digits(el.value);
       if (el.value !== clean) el.value = clean;
-      setSale(period, dayKey(), el.getAttribute('data-sale-item'), qtyNum(clean));
-      updateSalesTotals();
-      commitChange();
     });
 
     document.addEventListener('change', function (e) {
@@ -1426,28 +1454,45 @@
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter') return;
       var el = e.target;
-
-      if (el.matches('[data-sale-item]')) {
+      if (el.matches && el.matches('[data-entry-input]')) {
         e.preventDefault();
-        var sales = $$('#tab-sales [data-sale-item]');
-        var idx = sales.indexOf(el);
-        var next = e.shiftKey ? sales[idx - 1] : sales[idx + 1];
-        if (next) { next.focus(); next.select(); }
-        else { el.blur(); }
+        submitEntry(el.getAttribute('data-entry-input'), el.value);
       }
     });
 
     document.addEventListener('focusin', function (e) {
-      if (e.target.matches('[data-sale-item]') && e.target.value) {
+      if (e.target.matches('[data-entry-input]') && e.target.value) {
         e.target.select();
       }
     });
 
     document.addEventListener('blur', function (e) {
-      if (e.target.matches && e.target.matches('[data-sale-item]') && qtyNum(e.target.value) === 0) {
+      if (e.target.matches && e.target.matches('[data-entry-input]') && qtyNum(e.target.value) === 0) {
         e.target.value = '';
       }
     }, true);
+
+    /* modal */
+    $('#modalOk').addEventListener('click', function () {
+      var inputEl = $('#modalInput');
+      closeModal(inputEl.hidden ? true : inputEl.value);
+    });
+    $('#modalCancel').addEventListener('click', function () { closeModal(null); });
+    $('#modal').addEventListener('click', function (e) {
+      if (e.target === this) closeModal(null);
+    });
+    document.addEventListener('keydown', function (e) {
+      var back = $('#modal');
+      if (!back || back.hasAttribute('hidden')) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeModal(null);
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        var inputEl = $('#modalInput');
+        closeModal(inputEl.hidden ? true : inputEl.value);
+      }
+    });
 
     $('#btnCopyReport').addEventListener('click', copyReport);
     $('#btnCopyReport2').addEventListener('click', copyReport);
@@ -1486,9 +1531,13 @@
       token = $('#cfgToken').value.trim();
       if (!token) { toast('Isi token GitHub dulu.', 'error'); return; }
       saveConfig();
-      if (!window.confirm('Ambil data terbaru dari GitHub?\nPerubahan lokal yang belum terkirim bisa tertimpa.')) return;
-      clearTimeout(saveTimer);
-      pullRemote(true);
+      modalConfirm('Tarik dari GitHub?', 'Perubahan lokal yang belum terkirim bisa tertimpa.', {
+        okText: 'Tarik'
+      }).then(function (ok) {
+        if (!ok) return;
+        clearTimeout(saveTimer);
+        pullRemote(true);
+      });
     });
 
     $('#btnPush').addEventListener('click', function () {
@@ -1500,13 +1549,17 @@
     });
 
     $('#btnForget').addEventListener('click', function () {
-      if (!window.confirm('Hapus token dari browser ini? Data lokal tetap ada.')) return;
-      token = '';
-      connInfo = 'Token dihapus. Mode lokal.';
-      saveConfig();
-      renderSettings();
-      setPill('', 'Lokal');
-      toast('Token dihapus. Data tetap tersimpan lokal.', 'ok');
+      modalConfirm('Hapus token?', 'Token akan dihapus dari browser ini. Data lokal tetap ada.', {
+        okText: 'Hapus token', danger: true
+      }).then(function (ok) {
+        if (!ok) return;
+        token = '';
+        connInfo = 'Token dihapus. Mode lokal.';
+        saveConfig();
+        renderSettings();
+        setPill('', 'Lokal');
+        toast('Token dihapus. Data tetap tersimpan lokal.', 'ok');
+      });
     });
 
     $('#btnExport').addEventListener('click', exportJSON);

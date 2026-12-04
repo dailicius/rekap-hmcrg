@@ -1,8 +1,9 @@
 # Rekap HMCRG
 
 Web rekap **penjualan bulanan SP & VCR** untuk HM Caringin. Penjualan diisi
-**per tanggal**, lalu otomatis dijumlah per bulan. Minimalis, tanpa framework,
-tanpa CDN. Data disimpan di repo GitHub private sebagai satu file JSON.
+sebagai **entri qty berulang** — satu produk boleh punya banyak entri dalam
+sebulan, lalu otomatis dijumlah. Minimalis, tanpa framework, tanpa CDN. Data
+disimpan di repo GitHub private sebagai satu file JSON.
 
 - **Aplikasi:** https://dailicius.github.io/rekap-hmcrg/
 - **Database:** repo private `dailicius/rekap-hmcrg-data` → `data-v4.json`
@@ -11,8 +12,8 @@ tanpa CDN. Data disimpan di repo GitHub private sebagai satu file JSON.
 
 1. **Laporan** — beranda. Ringkasan SP/VCR/total bulan dan teks laporan siap
    salin.
-2. **Penjualan** — pilih tanggal, lalu isi qty tiap produk. Beberapa tanggal
-   bisa diisi terus-menerus; total bulan dijumlah otomatis.
+2. **Penjualan** — pilih bulan, lalu tambahkan qty tiap produk. Entri bisa
+   ditambah berkali-kali; total bulan dijumlah otomatis.
 3. **Pengaturan** — nama cabang, koneksi GitHub, cadangan data.
 
 Tidak ada lagi halaman stok ACC/HP atau dashboard terpisah.
@@ -21,12 +22,12 @@ Tidak ada lagi halaman stok ACC/HP atau dashboard terpisah.
 
 1. Buka aplikasi.
 2. Pilih **periode bulan** di bar atas.
-3. Tab **Penjualan** → pilih **tanggal**.
-4. Tambah produk di dalam grup, lalu isi qty untuk tanggal itu. Tekan
-   **Enter** untuk pindah ke kolom qty berikutnya.
-5. Ganti tanggal untuk mengisi penjualan hari lain. Setiap tanggal yang
-   diisi muncul sebagai chip riwayat di bawah produk, dan bisa dihapus
-   per tanggal. Angka tiap tanggal dijumlah menjadi total bulan.
+3. Tab **Penjualan**.
+4. Tambah produk di dalam grup, lalu ketik qty dan tekan **Enter** atau
+   tombol **+**. Entri bisa ditambah berkali-kali untuk produk yang sama,
+   termasuk beberapa transaksi di hari yang sama.
+5. Setiap entri muncul sebagai chip di bawah produk dan bisa dihapus satu
+   per satu. Semua entri dijumlah menjadi total bulan.
 6. Tab **Laporan** → salin teks laporan.
 
 Tanpa token, aplikasi tetap berjalan dan menyimpan data di browser
@@ -53,7 +54,7 @@ tambahan di luar daftar itu tetap bisa dibuat lewat **+ Tambah grup**.
 
 ```json
 {
-  "version": 4,
+  "version": 5,
   "updatedAt": "2026-12-04T08:00:00.000Z",
   "catalog": {
     "SP": [
@@ -77,8 +78,7 @@ tambahan di luar daftar itu tetap bisa dibuat lewat **+ Tambah grup**.
   },
   "sales": {
     "2026-12": {
-      "01": { "it-...": 10 },
-      "03": { "it-...": 5 }
+      "it-...": [10, 2, 5]
     }
   },
   "branch": "HMCRG"
@@ -89,9 +89,10 @@ tambahan di luar daftar itu tetap bisa dibuat lewat **+ Tambah grup**.
 - `locked: true` membuat grup tidak bisa diganti nama atau dihapus.
 - `flat: true` membuat judul grup tidak dicetak di laporan (khusus grup
   tambahan).
-- `sales[bulan][tanggal][idProduk]` menyimpan qty per tanggal.
-- Total bulan = jumlah semua tanggal.
-- Data lama yang hanya punya qty bulanan otomatis dipindahkan ke tanggal 1.
+- `sales[bulan][idProduk]` menyimpan daftar entri qty. Setiap angka adalah
+  satu entri; urutan tidak penting.
+- Total bulan = jumlah seluruh entri produk itu.
+- Data lama yang masih memakai tanggal otomatis digabung menjadi entri.
 
 ## Format laporan
 
