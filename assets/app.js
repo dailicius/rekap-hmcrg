@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var LS_DATA = 'rekap_hmcrg_data_v2';
+  var LS_DATA = 'rekap_hmcrg_data_v3';
   var LS_CFG = 'rekap_hmcrg_cfg_v1';
   var LS_TOKEN = 'rekap_hmcrg_token_v1';
 
@@ -12,7 +12,7 @@
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   var MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
     'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-  var APP_VERSION = '2.0.0';
+  var APP_VERSION = '2.1.0';
 
   var DEFAULT_CFG = {
     owner: 'dailicius',
@@ -103,64 +103,34 @@
     });
   }
 
-  function mkGroup(id, name, flat, prefix, names) {
-    return { id: id, name: name, flat: !!flat, items: mkItems(prefix, names) };
+  function mkGroup(id, name, flat, prefix, names, locked) {
+    return {
+      id: id,
+      name: name,
+      flat: !!flat,
+      locked: !!locked,
+      items: mkItems(prefix, names)
+    };
   }
 
   var DEFAULT_SP = [
-    mkGroup('sp-im3-3', 'IM3 3', false, 'sp-im3-3', [
-      'VOC IM3 2.5/5', 'VOC FU 5.5', 'VOC FU 10', 'VOC FU 20', 'VOC FU 35',
-      'VOC FU 45', 'VOC FI 7', 'VOC FI 10', 'VOC FI 16', 'VOC FR COMBO 10',
-      'VOC FI 20', 'VOC FI 3.5/5', 'VOC FI 9GB 5 H', 'VOC FI 13GB 7 H',
-      'VOC FI 22/7', 'VOC FI 5/1', 'VOC FI 6/2', 'VOC FI 3.5/3'
-    ]),
-    mkGroup('sp-xl-3-30', 'XL 3/30', false, 'sp-xl-3-30', [
-      'V XL BEBAS PUAS 3/1', 'V XL BEBAS PUAS 6/2', 'V XL BEBAS PUAS 3/3',
-      'V XL FLEX MINI 4/3', 'V XL FLEX MINI 6/3', 'V XL 3/5', 'V XL 4/5',
-      'V XL BEBAS PUAS 5/5', 'V XL 7/5', 'V XL BEBAS PUAS 7/7',
-      'V XL FLEX MINI 20/7', 'V XL FLEX 7', 'V XL FLEX 8', 'V XL FLEX 16',
-      'V XL FLEX 23'
-    ]),
-    mkGroup('sp-axis', 'AXIS', true, 'sp-axis', [
-      'AXIS 3GB', 'AXIS 4,5'
-    ]),
-    mkGroup('sp-aigo', 'AIGO', true, 'sp-aigo', [
-      'AIGO 5/1', 'AIGO 15/1', 'AIGO 5/2', 'AIGO 3.5/3', 'AIGO 5.5/3',
-      'AIGO 9/3', 'AIGO 13/3', 'AIGO 4/5', 'AIGO 5/5', 'AIGO 16/5',
-      'AIGO 24/5', 'AIGO 10/7', 'AIGO 8/14', 'AIGO 25/14', 'AIGO 7',
-      'AIGO 10', 'AIGO 16', 'AIGO 26'
-    ]),
-    mkGroup('sp-tsel', 'TSEL', true, 'sp-tsel', [
-      'TSEL 3 11 DIGIT', 'TSEL 3GB PROMO', 'V TSEL 4/1', 'V TSEL 6/2',
-      'V TSEL 4/5', 'V TSEL 6/5', 'V TSEL 5/7', 'V TSEL 7/7', 'V TSEL 5/3',
-      'V TSEL 7/3', 'V TSEL 7GB', 'V TSEL 10GB', 'V TSEL 18GB', 'V TSEL 25GB'
-    ]),
-    mkGroup('sp-byu-3', 'SP BYU 3', false, 'sp-byu-3', [
-      'V BYU 6/2', 'V BYU 6/7', 'V BYU 7/28', 'V BYU 6/3', 'V BYU 7.5/5'
-    ]),
-    mkGroup('sp-happy-3', 'SP HAPPY 3', false, 'sp-happy-3', [
-      'V AON 4GB', 'V AON 5GB', 'V AON 6GB', 'V HAPPY 5.5/3', 'V HAPPY 11/5',
-      'V HAPPY 6/1', 'V HAPPY 7/2', 'V HAPPY 10/3', 'V HAPPY 10/5',
-      'V HAPPY 15/7', 'V HAPPY 18/7', 'V HAPPY 7/28'
-    ]),
-    mkGroup('sp-smart', 'SMART', true, 'sp-smart', [
-      'VOC SMART ION 2', 'VOC SMART 6/7', 'VOC SMART UNLI', 'VOC SMART LITE',
-      'VOC SMART UNLI/7', 'VOC SMART UNS 10', 'VOC SMART UNS 2.5',
-      'VOC SMART UNS 24', 'VOC SMART 4GB/14H', 'VOC SMART 10/14',
-      'VOC SMART LD 4/5', 'VOC SMART LD 1/3', 'VOC SMART LD 4/3',
-      'VOC SMART 10/6', 'VOC SMART 20/14'
-    ]),
-    mkGroup('sp-lain', 'Lain-lain', true, 'sp-lain', [
-      'SMART UNLI NS6', 'SMARTFREN 3GB/14H', 'SP AXIS', 'SP XL', 'SP TSEL 0K',
-      'SP IM3', 'SP KPK TRI', 'SP SMARTFREN'
-    ])
+    mkGroup('sp-im3', 'IM3', false, 'sp-im3', [], true),
+    mkGroup('sp-tri', 'TRI', false, 'sp-tri', [], true),
+    mkGroup('sp-xl', 'XL', false, 'sp-xl', [], true),
+    mkGroup('sp-axis', 'AXIS', false, 'sp-axis', [], true),
+    mkGroup('sp-tsel', 'TSEL', false, 'sp-tsel', [], true),
+    mkGroup('sp-byu', 'BYU', false, 'sp-byu', [], true),
+    mkGroup('sp-smart', 'SMART', false, 'sp-smart', [], true)
   ];
 
   var DEFAULT_VCR = [
-    mkGroup('vcr-vcr', 'VCR', true, 'vcr-vcr', [
-      'V KOSONG TRI', 'VD BLANK', 'V KOSONG TSEL', 'V KOSONG BYU',
-      'V BLANK INDOSAT', 'V KOSONG XL', 'V KOSONG AXIS'
-    ])
+    mkGroup('vcr-smart', 'SMART', false, 'vcr-smart', [], true),
+    mkGroup('vcr-tsel', 'TSEL', false, 'vcr-tsel', [], true),
+    mkGroup('vcr-byu', 'BYU', false, 'vcr-byu', [], true),
+    mkGroup('vcr-xl', 'XL', false, 'vcr-xl', [], true),
+    mkGroup('vcr-aigo', 'AIGO', false, 'vcr-aigo', [], true),
+    mkGroup('vcr-isat', 'ISAT', false, 'vcr-isat', [], true),
+    mkGroup('vcr-tri', 'TRI', false, 'vcr-tri', [], true)
   ];
 
   function cloneGroups(groups) {
@@ -169,6 +139,7 @@
         id: g.id,
         name: g.name,
         flat: !!g.flat,
+        locked: !!g.locked,
         items: g.items.map(function (it) { return { id: it.id, name: it.name }; })
       };
     });
@@ -176,7 +147,7 @@
 
   function defaultData() {
     return {
-      version: 2,
+      version: 3,
       updatedAt: new Date().toISOString(),
       catalog: {
         SP: cloneGroups(DEFAULT_SP),
@@ -243,6 +214,7 @@
           id: gid,
           name: gname.slice(0, 48),
           flat: !!g.flat,
+          locked: !!g.locked,
           items: items
         });
       });
@@ -257,7 +229,7 @@
 
     var catalog = normCatalog(raw.catalog);
     var out = {
-      version: 2,
+      version: 3,
       updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
       catalog: catalog,
       sales: {},
@@ -729,16 +701,18 @@
       ? g.items.map(function (it) { return itemRowHTML(cat, g, it); }).join('')
       : '<div class="empty">Belum ada produk.</div>';
 
+    var actions = g.locked
+      ? '<span class="lock-badge" title="Grup tetap, tidak bisa diubah">terkunci</span>'
+      : '<label class="flat-toggle" title="Sembunyikan judul grup di laporan">' +
+        '<input type="checkbox" data-group-flat="' + esc(g.id) + '" data-cat="' + cat + '"' + (g.flat ? ' checked' : '') + '> flat</label>' +
+        '<button type="button" class="mini" data-edit-group="' + esc(g.id) + '" data-cat="' + cat + '" title="Ubah nama grup">&#9998;</button>' +
+        '<button type="button" class="mini is-danger" data-del-group="' + esc(g.id) + '" data-cat="' + cat + '" title="Hapus grup">&#215;</button>';
+
     return '<div class="card group-card" data-group-card="' + esc(g.id) + '">' +
       '<div class="card-head">' +
       '<div class="group-title"><h3 title="' + esc(g.name) + '">' + esc(g.name) + '</h3>' +
       '<span class="group-total" data-group-total="' + esc(g.id) + '" data-cat="' + cat + '">' + num(total) + '</span></div>' +
-      '<div class="group-actions">' +
-      '<label class="flat-toggle" title="Sembunyikan judul grup di laporan">' +
-      '<input type="checkbox" data-group-flat="' + esc(g.id) + '" data-cat="' + cat + '"' + (g.flat ? ' checked' : '') + '> flat</label>' +
-      '<button type="button" class="mini" data-edit-group="' + esc(g.id) + '" data-cat="' + cat + '" title="Ubah nama grup">&#9998;</button>' +
-      '<button type="button" class="mini is-danger" data-del-group="' + esc(g.id) + '" data-cat="' + cat + '" title="Hapus grup">&#215;</button>' +
-      '</div>' +
+      '<div class="group-actions">' + actions + '</div>' +
       '</div>' +
       '<div class="group-rows">' + rows + '</div>' +
       '<button type="button" class="add-btn" data-add-item="' + esc(g.id) + '" data-cat="' + cat + '">+ Tambah produk</button>' +
@@ -1001,7 +975,7 @@
       toast('Grup itu sudah ada.', 'error');
       return null;
     }
-    var g = { id: uid('grp'), name: name.slice(0, 48), flat: !!flat, items: [] };
+    var g = { id: uid('grp'), name: name.slice(0, 48), flat: !!flat, locked: false, items: [] };
     list.push(g);
     return g;
   }
@@ -1027,6 +1001,10 @@
   function editGroup(cat, id) {
     var found = findGroup(cat, id);
     if (!found) return;
+    if (found.group.locked) {
+      toast('Grup ini tetap dan tidak bisa diubah.', 'error');
+      return;
+    }
     var name = window.prompt('Nama grup', found.group.name);
     if (name === null) return;
     name = String(name).trim();
@@ -1046,6 +1024,10 @@
   function deleteGroup(cat, id) {
     var found = findGroup(cat, id);
     if (!found) return;
+    if (found.group.locked) {
+      toast('Grup ini tetap dan tidak bisa dihapus.', 'error');
+      return;
+    }
     var g = found.group;
     if (!window.confirm('Hapus grup "' + g.name + '"?\nSemua produk dan qty-nya di semua bulan ikut terhapus.')) return;
     removeSalesFor(g.items.map(function (it) { return it.id; }));

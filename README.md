@@ -11,10 +11,9 @@ GitHub private sebagai satu file JSON.
 
 1. Buka aplikasi.
 2. Pilih **periode bulan** di bar atas.
-3. Tab **Penjualan** → isi qty tiap produk. Tekan **Enter** untuk pindah ke
-   kolom qty berikutnya.
-4. Tab **Laporan** → salin teks laporan (formatnya sama seperti laporan
-   bulanan manual).
+3. Tab **Penjualan** → tambah produk di dalam grup, lalu isi qty. Tekan
+   **Enter** untuk pindah ke kolom qty berikutnya.
+4. Tab **Laporan** → salin teks laporan.
 5. Tab **Stok** → isi stok ACC / VCR / HP per item.
 6. Tab **Pengaturan** → tempel token GitHub supaya data tersimpan ke repo
    data dan bisa dipakai dari perangkat lain.
@@ -22,32 +21,51 @@ GitHub private sebagai satu file JSON.
 Tanpa token, aplikasi tetap berjalan dan menyimpan data di browser
 (`localStorage`). Data baru dikirim ke GitHub setelah terhubung.
 
+## Katalog awal
+
+Saat ini katalog **hanya berisi grup, belum ada produk**. Produk ditambahkan
+sendiri lewat tombol **+ Tambah produk** di tiap grup.
+
+**SP**
+
+`IM3`, `TRI`, `XL`, `AXIS`, `TSEL`, `BYU`, `SMART`
+
+**VCR**
+
+`SMART`, `TSEL`, `BYU`, `XL`, `AIGO`, `ISAT`, `TRI`
+
+Grup bawaan tersebut **terkunci**: namanya tidak bisa diubah dan grupnya tidak
+bisa dihapus. Produk di dalamnya tetap bisa ditambah, diubah, dan dihapus.
+Kalau perlu grup baru di luar daftar itu, gunakan **+ Tambah grup**.
+
 ## Model data
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "updatedAt": "2026-12-04T07:00:00.000Z",
   "catalog": {
     "SP": [
       {
-        "id": "sp-im3-3",
-        "name": "IM3 3",
+        "id": "sp-im3",
+        "name": "IM3",
         "flat": false,
-        "items": [{ "id": "sp-im3-3-01", "name": "VOC IM3 2.5/5" }]
+        "locked": true,
+        "items": []
       }
     ],
     "VCR": [
       {
-        "id": "vcr-vcr",
-        "name": "VCR",
-        "flat": true,
-        "items": [{ "id": "vcr-vcr-01", "name": "V KOSONG TRI" }]
+        "id": "vcr-smart",
+        "name": "SMART",
+        "flat": false,
+        "locked": true,
+        "items": []
       }
     ]
   },
   "sales": {
-    "2026-12": { "sp-im3-3-01": 5, "vcr-vcr-01": 2 }
+    "2026-12": { "sp-im3-01": 5 }
   },
   "stock": {
     "ACC": [{ "id": "stk-...", "name": "Contoh item", "qty": 10 }],
@@ -58,9 +76,10 @@ Tanpa token, aplikasi tetap berjalan dan menyimpan data di browser
 }
 ```
 
-- `catalog.SP` / `catalog.VCR` berisi grup. Tiap grup punya produk.
-- `flat: true` membuat **judul grup tidak dicetak** di laporan; produknya
-  langsung tampil seperti contoh laporan (mis. AXIS, AIGO, TSEL, SMART).
+- `catalog.SP` / `catalog.VCR` berisi grup. Tiap grup punya produk di `items`.
+- `locked: true` membuat grup tidak bisa diganti nama atau dihapus.
+- `flat: true` membuat judul grup tidak dicetak di laporan. Grup bawaan
+  memakai judul; opsi ini tersedia untuk grup tambahan.
 - `sales` menyimpan qty per **bulan** per id produk.
 - Menghapus produk/grup juga menghapus qty-nya di semua bulan.
 - `branch` dipakai pada baris `Cabang: …` di laporan.
@@ -71,28 +90,20 @@ Tanpa token, aplikasi tetap berjalan dan menyimpan data di browser
 Laporan perhitungan penjualan produk bulan Desember 2026
 Cabang: HMCRG
 
-IM3 3:
+IM3:
 
 VOC IM3 2.5/5: 5
 VOC FU 5.5:
 
-AXIS 3GB: 2
-AXIS 4,5:
+TRI:
+
+...
 ```
 
 - Default **tanpa total** agar sama seperti contoh. Ada opsi
   **Sertakan total**.
 - Opsi **Hanya yang terjual** menyembunyikan produk dengan qty 0.
 - Laporan bisa disalin atau diunduh sebagai `.txt`.
-
-## Katalog awal
-
-Grup SP: `IM3 3`, `XL 3/30`, `AXIS`, `AIGO`, `TSEL`, `SP BYU 3`,
-`SP HAPPY 3`, `SMART`, `Lain-lain`. Grup VCR: `VCR`.
-
-Semua grup dan produk bisa ditambah, diubah namanya, atau dihapus. Pada form
-tambah grup ada opsi **Tanpa judul di laporan**; opsi ini juga bisa diubah
-kapan saja lewat checkbox `flat` di kartu grup.
 
 ## Keamanan
 

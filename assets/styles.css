@@ -769,3 +769,19 @@ kbd {
   .report-pre { font-size: 12px; padding: 12px; }
   .section-title-row { align-items: flex-start; }
 }
+
+/* grup bawaan terkunci */
+.lock-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: #8a938b;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: .02em;
+  white-space: nowrap;
+}
