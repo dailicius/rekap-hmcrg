@@ -7,7 +7,7 @@
   <meta name="description" content="Rekap penjualan bulanan SP & VCR — HMCRG.">
   <meta name="theme-color" content="#f6f7f4">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/styles.css?v=6">
+  <link rel="stylesheet" href="assets/styles.css?v=7">
 </head>
 <body>
   <header class="topbar">
@@ -36,13 +36,25 @@
 
   <div class="period-bar" id="periodBar">
     <button type="button" class="period-nav" id="btnPrevMonth" aria-label="Bulan sebelumnya">&#8249;</button>
-    <label class="period-picker">
-      <span>Periode</span>
-      <input type="month" id="monthPicker">
-    </label>
+    <div class="period-picker" id="periodPicker">
+      <button type="button" class="period-picker-btn" id="monthPickerBtn" aria-haspopup="dialog" aria-expanded="false">
+        <span class="period-picker-kicker">Periode</span>
+        <strong id="monthPickerText">Desember 2026</strong>
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M7 2a1 1 0 0 1 1 1v1h8V3a1 1 0 1 1 2 0v1h1.5A2.5 2.5 0 0 1 22 6.5v12A2.5 2.5 0 0 1 19.5 21h-15A2.5 2.5 0 0 1 2 18.5v-12A2.5 2.5 0 0 1 4.5 4H6V3a1 1 0 0 1 1-1Zm13 8H4v8.5c0 .28.22.5.5.5h15a.5.5 0 0 0 .5-.5V10Zm-9 5a1 1 0 1 1 0 2 1 1 0 0 1 0-2Zm4 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2Zm-4-4a1 1 0 1 1 0 2 1 1 0 0 1 0-2Zm4 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z"/></svg>
+      </button>
+      <div class="month-pop" id="monthPop" role="dialog" aria-label="Pilih bulan dan tahun" hidden>
+        <div class="month-pop-head">
+          <button type="button" class="month-year-nav" id="popPrevYear" aria-label="Tahun sebelumnya">&#8249;</button>
+          <strong id="popYearLabel">2026</strong>
+          <button type="button" class="month-year-nav" id="popNextYear" aria-label="Tahun berikutnya">&#8250;</button>
+        </div>
+        <div class="month-grid" id="monthGrid"></div>
+        <div class="month-pop-foot">
+          <button type="button" class="btn btn-ghost btn-sm" id="popThisMonth">Bulan ini</button>
+        </div>
+      </div>
+    </div>
     <button type="button" class="period-nav" id="btnNextMonth" aria-label="Bulan berikutnya">&#8250;</button>
-    <button type="button" class="btn btn-ghost btn-sm" id="btnThisMonth">Bulan ini</button>
-    <span class="period-label" id="periodLabel"></span>
   </div>
 
   <main class="wrap">
@@ -179,9 +191,10 @@
           <label class="field field-full">
             <span>Token GitHub <em>fine-grained · Contents: Read and write</em></span>
             <div class="token-wrap">
-              <input type="password" id="cfgToken" autocomplete="off" spellcheck="false" placeholder="github_pat_… atau ghp_…">
+              <input type="text" id="cfgToken" class="token-input is-masked" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true">
               <button type="button" class="btn btn-ghost btn-sm" id="btnToggleToken">Lihat</button>
             </div>
+            <small class="field-hint">Tempel token GitHub di sini. Token hanya disimpan di browser ini.</small>
           </label>
         </div>
         <div class="btn-row">
@@ -214,7 +227,7 @@
         <p class="hint">Jangan pakai token yang punya akses ke semua repo. Token ini setara kunci database.</p>
       </div>
 
-      <p class="app-foot">Rekap HMCRG · v<span id="appVersion">4.0.0</span> · data milik HM Caringin</p>
+      <p class="app-foot">Rekap HMCRG · v<span id="appVersion">4.1.0</span> · data milik HM Caringin</p>
     </section>
   </main>
 
@@ -235,6 +248,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="assets/app.js?v=8"></script>
+  <script src="assets/app.js?v=9"></script>
 </body>
 </html>

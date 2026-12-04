@@ -9,7 +9,7 @@
   var CATS = ['SP', 'VCR'];
   var MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-  var APP_VERSION = '4.0.0';
+  var APP_VERSION = '4.1.0';
 
   var DEFAULT_CFG = {
     owner: 'dailicius',
@@ -181,6 +181,7 @@
   var data, cfg, token;
   var tab = 'report';
   var period = currentMonth();
+  var popYear = Number(period.slice(0, 4));
   var onlySold = false;
   var includeTotals = false;
   var hasLocalData = false;
@@ -610,11 +611,52 @@
   }
 
   /* ---------------- render: period + sales ---------------- */
+  function renderMonthGrid() {
+    var grid = $('#monthGrid');
+    if (!grid) return;
+    var yearLabel = $('#popYearLabel');
+    if (yearLabel) yearLabel.textContent = popYear;
+
+    var selY = Number(period.slice(0, 4));
+    var selM = Number(period.slice(5, 7));
+    var now = currentMonth();
+    var nowY = Number(now.slice(0, 4));
+    var nowM = Number(now.slice(5, 7));
+
+    grid.innerHTML = MONTHS.map(function (name, i) {
+      var m = i + 1;
+      var cls = 'month-cell';
+      if (popYear === selY && m === selM) cls += ' is-current';
+      else if (popYear === nowY && m === nowM) cls += ' is-today';
+      return '<button type="button" class="' + cls + '" data-month-pick="' + m + '">' +
+        name.slice(0, 3) + '</button>';
+    }).join('');
+  }
+
+  function openMonthPicker() {
+    popYear = Number(period.slice(0, 4));
+    renderMonthGrid();
+    var pop = $('#monthPop');
+    var btn = $('#monthPickerBtn');
+    if (pop) pop.hidden = false;
+    if (btn) btn.setAttribute('aria-expanded', 'true');
+  }
+
+  function closeMonthPicker() {
+    var pop = $('#monthPop');
+    var btn = $('#monthPickerBtn');
+    if (pop) pop.hidden = true;
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+
   function renderPeriod() {
-    var picker = $('#monthPicker');
-    if (picker) picker.value = period;
-    var label = $('#periodLabel');
-    if (label) label.textContent = monthLabel(period);
+    var text = $('#monthPickerText');
+    if (text) text.textContent = monthLabel(period);
+    var pop = $('#monthPop');
+    if (pop && !pop.hidden) {
+      popYear = Number(period.slice(0, 4));
+      renderMonthGrid();
+    }
   }
 
   function groupCardHTML(cat, g) {
@@ -810,7 +852,13 @@
     $('#cfgRepo').value = cfg.repo;
     $('#cfgBranch').value = cfg.branch;
     $('#cfgPath').value = cfg.path;
-    $('#cfgToken').value = token;
+    var tokenInput = $('#cfgToken');
+    if (tokenInput) {
+      tokenInput.value = token;
+      tokenInput.classList.add('is-masked');
+    }
+    var toggle = $('#btnToggleToken');
+    if (toggle) toggle.textContent = 'Lihat';
     $('#appVersion').textContent = APP_VERSION;
     renderSettingsStatus();
   }
@@ -1324,25 +1372,51 @@
     $('#btnSalesReport').addEventListener('click', function () { switchTab('report'); });
 
     $('#btnPrevMonth').addEventListener('click', function () {
+      closeMonthPicker();
       period = shiftMonth(period, -1);
       renderAll();
     });
     $('#btnNextMonth').addEventListener('click', function () {
+      closeMonthPicker();
       period = shiftMonth(period, 1);
       renderAll();
     });
-    $('#btnThisMonth').addEventListener('click', function () {
-      period = currentMonth();
+    $('#monthPickerBtn').addEventListener('click', function () {
+      var pop = $('#monthPop');
+      if (pop && !pop.hidden) closeMonthPicker();
+      else openMonthPicker();
+    });
+    $('#popPrevYear').addEventListener('click', function () {
+      popYear -= 1;
+      renderMonthGrid();
+    });
+    $('#popNextYear').addEventListener('click', function () {
+      popYear += 1;
+      renderMonthGrid();
+    });
+    $('#monthGrid').addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-month-pick]');
+      if (!btn) return;
+      var m = parseInt(btn.getAttribute('data-month-pick'), 10);
+      if (!m) return;
+      period = popYear + '-' + pad(m);
+      closeMonthPicker();
       renderAll();
     });
-    $('#monthPicker').addEventListener('change', function () {
-      var v = this.value;
-      if (!validMonth(v)) return;
-      period = v;
+    $('#popThisMonth').addEventListener('click', function () {
+      period = currentMonth();
+      closeMonthPicker();
       renderAll();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      var pop = $('#monthPop');
+      if (pop && !pop.hidden) closeMonthPicker();
     });
 
     document.addEventListener('click', function (e) {
+      if (!e.target.closest('#periodPicker')) closeMonthPicker();
+
       var addGroupBtn = e.target.closest('[data-add-group]');
       if (addGroupBtn) { openGroupForm(addGroupBtn.getAttribute('data-add-group')); return; }
 
@@ -1519,9 +1593,8 @@
 
     $('#btnToggleToken').addEventListener('click', function () {
       var input = $('#cfgToken');
-      var show = input.type === 'password';
-      input.type = show ? 'text' : 'password';
-      this.textContent = show ? 'Sembunyikan' : 'Lihat';
+      var masked = input.classList.toggle('is-masked');
+      this.textContent = masked ? 'Lihat' : 'Sembunyikan';
     });
 
     $('#btnConnect').addEventListener('click', connect);
