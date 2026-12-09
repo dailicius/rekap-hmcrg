@@ -52,6 +52,7 @@ Saat scan:
 
 - Produk SP/VCR yang terjual otomatis ditambahkan ke grup yang cocok
   (`XL`, `TSEL`, `SMART`, `AIGO`, `ISAT`, `BYU`, `TRI`, `IM3`, `AXIS`).
+  Varian Tri seperti `V AON`, `V HAPPY`, dan `V MINI` masuk grup **V TRI**.
   Produk yang tidak dikenali masuk grup **LAINNYA**.
 - Tiap baris penjualan menjadi satu entri qty, jadi riwayat chip tetap
   terlihat seperti input manual.

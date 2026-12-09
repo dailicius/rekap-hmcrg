@@ -1045,9 +1045,10 @@
       if (has('AIGO')) return 'vcr-aigo';
       if (has('TSEL') || has('TELKOMSEL')) return 'vcr-tsel';
       if (has('SMART')) return 'vcr-smart';
-      if (has('ISAT') || has('INDOSAT') || has('HAPPY')) return 'vcr-isat';
+      if (has('ISAT') || has('INDOSAT')) return 'vcr-isat';
       if (has('BYU')) return 'vcr-byu';
-      if (has('TRI')) return 'vcr-tri';
+      /* AON, HAPPY, dan MINI adalah varian Tri. */
+      if (has('TRI') || has('AON') || has('HAPPY') || has('MINI')) return 'vcr-tri';
       if (has('XL')) return 'vcr-xl';
     }
     return '';
