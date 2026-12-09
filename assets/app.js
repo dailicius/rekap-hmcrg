@@ -9,13 +9,14 @@
   var CATS = ['SP', 'VCR'];
   var MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-  var APP_VERSION = '4.1.0';
+  var APP_VERSION = '4.2.0';
 
   var DEFAULT_CFG = {
     owner: 'dailicius',
     repo: 'rekap-hmcrg-data',
     branch: 'main',
-    path: 'data-v4.json'
+    path: 'data-v4.json',
+    megasoft: 'https://coj-beige.vercel.app'
   };
 
   /* ---------------- util ---------------- */
@@ -859,6 +860,8 @@
     }
     var toggle = $('#btnToggleToken');
     if (toggle) toggle.textContent = 'Lihat';
+    var msInput = $('#cfgMegasoft');
+    if (msInput) msInput.value = cfg.megasoft || DEFAULT_CFG.megasoft;
     $('#appVersion').textContent = APP_VERSION;
     renderSettingsStatus();
   }
@@ -1012,6 +1015,151 @@
       setPill('', 'Lokal');
     }
     if (render) render();
+  }
+
+  /* ---------------- MegaSoft scan ---------------- */
+  function megasoftBase() {
+    return String(cfg.megasoft || DEFAULT_CFG.megasoft || '').trim().replace(/\/+$/, '');
+  }
+
+  function msGroupFor(cat, name) {
+    var n = ' ' + String(name || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ') + ' ';
+    function has(token) { return n.indexOf(' ' + token + ' ') !== -1; }
+    if (cat === 'SP') {
+      if (has('IM3')) return 'sp-im3';
+      if (has('TRI')) return 'sp-tri';
+      if (has('AXIS')) return 'sp-axis';
+      if (has('TSEL') || has('TELKOMSEL')) return 'sp-tsel';
+      if (has('BYU')) return 'sp-byu';
+      if (has('XL')) return 'sp-xl';
+      if (has('SMART')) return 'sp-smart';
+    } else {
+      if (has('AIGO')) return 'vcr-aigo';
+      if (has('TSEL') || has('TELKOMSEL')) return 'vcr-tsel';
+      if (has('SMART')) return 'vcr-smart';
+      if (has('ISAT') || has('INDOSAT') || has('HAPPY')) return 'vcr-isat';
+      if (has('BYU')) return 'vcr-byu';
+      if (has('TRI')) return 'vcr-tri';
+      if (has('XL')) return 'vcr-xl';
+    }
+    return '';
+  }
+
+  function msFallbackGroup(cat) {
+    var id = cat === 'SP' ? 'sp-lain' : 'vcr-lain';
+    var found = findGroup(cat, id);
+    if (found) return found.group;
+    var g = { id: id, name: 'LAINNYA', flat: false, locked: false, items: [] };
+    data.catalog[cat].push(g);
+    return g;
+  }
+
+  function msItemId(cat, p) {
+    var key = String(p.sku || p.nama || '').toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48);
+    return 'ms-' + cat.toLowerCase() + '-' + (key || 'tanpa-kode');
+  }
+
+  function ensureMsItem(cat, p) {
+    var id = msItemId(cat, p);
+    var found = findItem(id);
+    if (found && found.cat === cat) return found;
+
+    var name = String(p.nama || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (!name) name = 'SKU ' + (p.sku || '');
+    var gid = msGroupFor(cat, name);
+    var group = gid ? findGroup(cat, gid) : null;
+    if (!group) group = { group: msFallbackGroup(cat) };
+
+    /* Pakai produk manual yang namanya sama supaya tidak dobel. */
+    var same = group.group.items.filter(function (it) {
+      return it.name.toLowerCase() === name.toLowerCase();
+    })[0];
+    if (same) return { cat: cat, group: group.group, item: same };
+
+    var item = { id: id, name: name };
+    group.group.items.push(item);
+    return { cat: cat, group: group.group, item: item };
+  }
+
+  function applyMegasoft(month, payload) {
+    var wanted = {};
+    CATS.forEach(function (cat) {
+      var list = (payload.categories && payload.categories[cat]) || [];
+      list.forEach(function (p) {
+        var entries = (Array.isArray(p.entries) ? p.entries : [p.qty])
+          .map(qtyNum).filter(function (q) { return q > 0; });
+        if (!entries.length) return;
+        var res = ensureMsItem(cat, p);
+        wanted[res.item.id] = entries;
+      });
+    });
+
+    if (!data.sales[month]) data.sales[month] = {};
+    var rec = data.sales[month];
+    Object.keys(rec).forEach(function (id) {
+      if (/^ms-(sp|vcr)-/.test(id) && !wanted[id]) delete rec[id];
+    });
+    Object.keys(wanted).forEach(function (id) { rec[id] = wanted[id]; });
+    if (!Object.keys(rec).length) delete data.sales[month];
+
+    return { products: Object.keys(wanted).length };
+  }
+
+  function setScanBusy(busy) {
+    ['#btnScanMegasoft', '#btnScanMegasoft2'].forEach(function (sel) {
+      var btn = $(sel);
+      if (!btn) return;
+      btn.disabled = !!busy;
+      btn.textContent = busy ? 'Memindai…' : 'Scan MegaSoft';
+    });
+  }
+
+  function scanMegasoft() {
+    var base = megasoftBase();
+    if (!base) {
+      toast('Isi URL API MegaSoft di Pengaturan dulu.', 'error');
+      return;
+    }
+    var month = period;
+    modalConfirm('Scan MegaSoft?',
+      'Tarik penjualan SP/VCR ' + monthLabel(month) + ' dari database MegaSoft. ' +
+      'Entri hasil scan untuk bulan ini akan disinkronkan; entri manual tidak diubah.',
+      { okText: 'Scan sekarang' }
+    ).then(function (ok) {
+      if (!ok) return;
+      setScanBusy(true);
+      setPill('syncing', 'Memindai…');
+
+      fetch(base + '/api/rekap?bulan=' + encodeURIComponent(month), { cache: 'no-store' })
+        .then(function (resp) {
+          return resp.text().then(function (txt) {
+            var obj = null;
+            try { obj = JSON.parse(txt); } catch (e) {}
+            if (!resp.ok || !obj || obj.ok === false) {
+              throw new Error((obj && obj.error) || ('HTTP ' + resp.status));
+            }
+            return obj;
+          });
+        })
+        .then(function (obj) {
+          if (!obj.products) {
+            setPill(token ? 'saved' : '', token ? 'Tersimpan' : 'Lokal');
+            toast('MegaSoft tidak menemukan penjualan SP/VCR untuk ' + monthLabel(month) + '.', 'error');
+            return;
+          }
+          var res = applyMegasoft(month, obj);
+          commitChange(renderAll);
+          var t = obj.totals || {};
+          toast('Scan selesai: ' + res.products + ' produk · SP ' + num(t.SP) +
+            ' · VCR ' + num(t.VCR) + '.', 'ok');
+        })
+        .catch(function (e) {
+          setPill('error', 'Gagal');
+          toast('Scan MegaSoft gagal: ' + e.message, 'error');
+        })
+        .then(function () { setScanBusy(false); });
+    });
   }
 
   function openGroupForm(cat) {
@@ -1371,6 +1519,11 @@
     $('#btnSettings').addEventListener('click', function () { switchTab('settings'); });
     $('#btnSalesReport').addEventListener('click', function () { switchTab('report'); });
 
+    var scanBtn = $('#btnScanMegasoft');
+    if (scanBtn) scanBtn.addEventListener('click', scanMegasoft);
+    var scanBtn2 = $('#btnScanMegasoft2');
+    if (scanBtn2) scanBtn2.addEventListener('click', scanMegasoft);
+
     $('#btnPrevMonth').addEventListener('click', function () {
       closeMonthPicker();
       period = shiftMonth(period, -1);
@@ -1595,6 +1748,18 @@
       var input = $('#cfgToken');
       var masked = input.classList.toggle('is-masked');
       this.textContent = masked ? 'Lihat' : 'Sembunyikan';
+    });
+
+    var saveMs = $('#btnSaveMegasoft');
+    if (saveMs) saveMs.addEventListener('click', function () {
+      var url = $('#cfgMegasoft').value.trim().replace(/\/+$/, '');
+      if (url && !/^https?:\/\//i.test(url)) {
+        toast('URL harus diawali http:// atau https://', 'error');
+        return;
+      }
+      cfg.megasoft = url || DEFAULT_CFG.megasoft;
+      saveConfig();
+      toast('URL API MegaSoft disimpan.', 'ok');
     });
 
     $('#btnConnect').addEventListener('click', connect);

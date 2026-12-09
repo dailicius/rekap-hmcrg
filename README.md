@@ -13,8 +13,10 @@ disimpan di repo GitHub private sebagai satu file JSON.
 1. **Laporan** — beranda. Ringkasan SP/VCR/total bulan dan teks laporan siap
    salin.
 2. **Penjualan** — pilih bulan, lalu tambahkan qty tiap produk. Entri bisa
-   ditambah berkali-kali; total bulan dijumlah otomatis.
-3. **Pengaturan** — nama cabang, koneksi GitHub, cadangan data.
+   ditambah berkali-kali; total bulan dijumlah otomatis. Tombol
+   **Scan MegaSoft** menarik qty SP/VCR sebulan langsung dari database COJ.
+3. **Pengaturan** — nama cabang, URL API MegaSoft, koneksi GitHub, cadangan
+   data.
 
 Tidak ada lagi halaman stok ACC/HP atau dashboard terpisah.
 
@@ -32,6 +34,36 @@ Tidak ada lagi halaman stok ACC/HP atau dashboard terpisah.
 
 Tanpa token, aplikasi tetap berjalan dan menyimpan data di browser
 (`localStorage`). Data baru dikirim ke GitHub setelah terhubung.
+
+## Scan otomatis dari MegaSoft
+
+Tombol **Scan MegaSoft** di tab Penjualan memanggil endpoint rekap milik
+dashboard COJ:
+
+```
+GET https://coj-beige.vercel.app/api/rekap?bulan=YYYY-MM
+```
+
+Endpoint itu membaca detail penjualan gudang HMCRG langsung dari MegaSoft
+(satu request per hari, hanya baca), lalu mengembalikan qty per produk untuk
+kategori **SP** dan **VCR**.
+
+Saat scan:
+
+- Produk SP/VCR yang terjual otomatis ditambahkan ke grup yang cocok
+  (`XL`, `TSEL`, `SMART`, `AIGO`, `ISAT`, `BYU`, `TRI`, `IM3`, `AXIS`).
+  Produk yang tidak dikenali masuk grup **LAINNYA**.
+- Tiap baris penjualan menjadi satu entri qty, jadi riwayat chip tetap
+  terlihat seperti input manual.
+- Entri hasil scan bulan itu **disinkronkan ulang** (tidak menumpuk) saat
+  tombol ditekan lagi. Entri manual yang bukan hasil scan tidak disentuh.
+- ID produk hasil scan memakai SKU MegaSoft, mis.
+  `ms-vcr-00001429`, supaya stabil antar bulan.
+- Bulan berjalan ditarik sampai hari ini; bulan lampau ditarik penuh.
+
+URL API bisa diganti di **Pengaturan → Database MegaSoft**. Jika server
+MegaSoft sedang mati, scan menampilkan pesan gagal dan data yang sudah ada
+tidak diubah.
 
 ## Grup awal
 

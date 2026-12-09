@@ -99,6 +99,7 @@
           <p id="salesMonthLabel">Isi qty sebanyak transaksi. Satu produk boleh punya banyak entri.</p>
         </div>
         <div class="head-actions">
+          <button type="button" class="btn btn-primary" id="btnScanMegasoft">Scan MegaSoft</button>
           <button type="button" class="btn btn-ghost" id="btnSalesReport">Lihat laporan</button>
         </div>
       </div>
@@ -167,6 +168,25 @@
 
       <div class="card">
         <div class="card-head">
+          <h3>Database MegaSoft</h3>
+          <span class="pill pill-sm">read-only</span>
+        </div>
+        <p class="hint">Tarik qty SP/VCR otomatis dari server MegaSoft. Aplikasi hanya membaca; data tetap disimpan di GitHub.</p>
+        <div class="settings-grid">
+          <label class="field field-full">
+            <span>URL API rekap</span>
+            <input type="url" id="cfgMegasoft" autocomplete="off" spellcheck="false" placeholder="https://coj-beige.vercel.app">
+            <small class="field-hint">Endpoint: <code>/api/rekap?bulan=YYYY-MM</code>. Kosongkan untuk memakai default.</small>
+          </label>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary" id="btnSaveMegasoft">Simpan URL</button>
+          <button type="button" class="btn" id="btnScanMegasoft2">Scan MegaSoft</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
           <h3>Koneksi GitHub</h3>
           <span class="pill pill-sm" id="connPill">Belum terhubung</span>
         </div>
@@ -227,7 +247,7 @@
         <p class="hint">Jangan pakai token yang punya akses ke semua repo. Token ini setara kunci database.</p>
       </div>
 
-      <p class="app-foot">Rekap HMCRG · v<span id="appVersion">4.1.0</span> · data milik HM Caringin</p>
+      <p class="app-foot">Rekap HMCRG · v<span id="appVersion">4.2.0</span> · data milik HM Caringin</p>
     </section>
   </main>
 
@@ -248,6 +268,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="assets/app.js?v=9"></script>
+  <script src="assets/app.js?v=10"></script>
 </body>
 </html>
