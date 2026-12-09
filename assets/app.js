@@ -785,6 +785,10 @@
   }
 
   /* ---------------- render: report ---------------- */
+  function isScanItem(id) {
+    return /^ms-(sp|vcr)-/.test(String(id || ''));
+  }
+
   function buildReport() {
     var lines = [];
     lines.push('Laporan perhitungan penjualan produk bulan ' + monthLabel(period));
@@ -794,7 +798,11 @@
     CATS.forEach(function (cat) {
       data.catalog[cat].forEach(function (g) {
         var items = g.items.filter(function (it) {
-          return !onlySold || itemQty(period, it.id) > 0;
+          var q = itemQty(period, it.id);
+          if (q > 0) return true;
+          if (onlySold) return false;
+          /* Produk hasil scan tidak ditampilkan kalau tidak terjual bulan ini. */
+          return !isScanItem(it.id);
         });
         if (!items.length) return;
 

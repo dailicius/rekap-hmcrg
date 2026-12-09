@@ -59,6 +59,8 @@ Saat scan:
   tombol ditekan lagi. Entri manual yang bukan hasil scan tidak disentuh.
 - ID produk hasil scan memakai SKU MegaSoft, mis.
   `ms-vcr-00001429`, supaya stabil antar bulan.
+- Produk hasil scan yang tidak terjual di bulan terpilih otomatis tidak
+  muncul di laporan; produk manual tetap muncul seperti biasa.
 - Bulan berjalan ditarik sampai hari ini; bulan lampau ditarik penuh.
 
 URL API bisa diganti di **Pengaturan → Database MegaSoft**. Jika server
