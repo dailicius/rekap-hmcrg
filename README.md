@@ -59,7 +59,9 @@ Saat scan:
 - Entri hasil scan bulan itu **disinkronkan ulang** (tidak menumpuk) saat
   tombol ditekan lagi. Entri manual yang bukan hasil scan tidak disentuh.
 - ID produk hasil scan memakai SKU MegaSoft, mis.
-  `ms-vcr-00001429`, supaya stabil antar bulan.
+  `ms-vcr-00001429`, supaya stabil antar bulan. Produk hasil scan disimpan
+  terpisah dari produk manual, walaupun namanya sama; ini menjaga entri
+  manual tidak tertimpa saat scan diulang.
 - Produk hasil scan yang tidak terjual di bulan terpilih otomatis tidak
   muncul di laporan; produk manual tetap muncul seperti biasa.
 - Bulan berjalan ditarik sampai hari ini; bulan lampau ditarik penuh.

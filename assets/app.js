@@ -1080,12 +1080,11 @@
     var group = gid ? findGroup(cat, gid) : null;
     if (!group) group = { group: msFallbackGroup(cat) };
 
-    /* Pakai produk manual yang namanya sama supaya tidak dobel. */
-    var same = group.group.items.filter(function (it) {
-      return it.name.toLowerCase() === name.toLowerCase();
-    })[0];
-    if (same) return { cat: cat, group: group.group, item: same };
-
+    /*
+     * Sengaja tidak memakai ulang produk manual yang namanya sama: entri scan
+     * disimpan terpisah dengan ID stabil supaya input manual tidak tertimpa
+     * saat scan diulang.
+     */
     var item = { id: id, name: name };
     group.group.items.push(item);
     return { cat: cat, group: group.group, item: item };
@@ -1154,7 +1153,7 @@
         .then(function (obj) {
           if (!obj.products) {
             setPill(token ? 'saved' : '', token ? 'Tersimpan' : 'Lokal');
-            toast('MegaSoft tidak menemukan penjualan SP/VCR untuk ' + monthLabel(month) + '.', 'error');
+            toast('MegaSoft tidak menemukan penjualan SP/VCR untuk ' + monthLabel(month) + '.');
             return;
           }
           var res = applyMegasoft(month, obj);
@@ -1395,7 +1394,8 @@
       owner: $('#cfgOwner').value.trim(),
       repo: $('#cfgRepo').value.trim(),
       branch: $('#cfgBranch').value.trim() || 'main',
-      path: $('#cfgPath').value.trim() || 'data-v4.json'
+      path: $('#cfgPath').value.trim() || 'data-v4.json',
+      megasoft: cfg.megasoft || DEFAULT_CFG.megasoft
     };
     if (!next.owner || !next.repo) {
       toast('Owner dan repo wajib diisi.', 'error');
