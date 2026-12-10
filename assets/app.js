@@ -9,7 +9,7 @@
   var CATS = ['SP', 'VCR'];
   var MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-  var APP_VERSION = '4.2.0';
+  var APP_VERSION = '4.3.0';
 
   var DEFAULT_CFG = {
     owner: 'dailicius',
@@ -1123,6 +1123,39 @@
     });
   }
 
+  function fetchRecapJson(url) {
+    return fetch(url, { cache: 'no-store' }).then(function (resp) {
+      return resp.text().then(function (txt) {
+        var obj = null;
+        try { obj = JSON.parse(txt); } catch (e) {}
+        if (!resp.ok || !obj || obj.ok === false) {
+          throw new Error((obj && obj.error) || ('HTTP ' + resp.status));
+        }
+        return obj;
+      });
+    });
+  }
+
+  /*
+   * Kalau server MegaSoft tidak bisa dijangkau dari cloud, pakai snapshot
+   * rekap bulanan yang dibuat oleh refresh harian (maksimal sehari sekali).
+   */
+  function loadRecapSnapshot(month, originalError) {
+    return fetch(megasoftBase() + '/rekap_bulanan.json', { cache: 'no-store' })
+      .then(function (resp) {
+        if (!resp.ok) throw originalError;
+        return resp.json();
+      })
+      .then(function (snap) {
+        var found = snap && snap.months && snap.months[month];
+        if (!found || found.ok === false) throw originalError;
+        var out = Object.assign({}, found);
+        out.fromSnapshot = snap.generatedAt || 'cadangan';
+        return out;
+      })
+      .catch(function () { throw originalError; });
+  }
+
   function scanMegasoft() {
     var base = megasoftBase();
     if (!base) {
@@ -1139,16 +1172,10 @@
       setScanBusy(true);
       setPill('syncing', 'Memindai…');
 
-      fetch(base + '/api/rekap?bulan=' + encodeURIComponent(month), { cache: 'no-store' })
-        .then(function (resp) {
-          return resp.text().then(function (txt) {
-            var obj = null;
-            try { obj = JSON.parse(txt); } catch (e) {}
-            if (!resp.ok || !obj || obj.ok === false) {
-              throw new Error((obj && obj.error) || ('HTTP ' + resp.status));
-            }
-            return obj;
-          });
+      fetchRecapJson(base + '/api/rekap?bulan=' + encodeURIComponent(month))
+        .catch(function (e) {
+          setPill('syncing', 'Data cadangan…');
+          return loadRecapSnapshot(month, e);
         })
         .then(function (obj) {
           if (!obj.products) {
@@ -1159,8 +1186,9 @@
           var res = applyMegasoft(month, obj);
           commitChange(renderAll);
           var t = obj.totals || {};
+          var sumber = obj.fromSnapshot ? ' · cadangan ' + obj.fromSnapshot : '';
           toast('Scan selesai: ' + res.products + ' produk · SP ' + num(t.SP) +
-            ' · VCR ' + num(t.VCR) + '.', 'ok');
+            ' · VCR ' + num(t.VCR) + sumber + '.', 'ok');
         })
         .catch(function (e) {
           setPill('error', 'Gagal');

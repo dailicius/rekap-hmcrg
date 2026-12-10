@@ -66,9 +66,14 @@ Saat scan:
   muncul di laporan; produk manual tetap muncul seperti biasa.
 - Bulan berjalan ditarik sampai hari ini; bulan lampau ditarik penuh.
 
-URL API bisa diganti di **Pengaturan → Database MegaSoft**. Jika server
-MegaSoft sedang mati, scan menampilkan pesan gagal dan data yang sudah ada
-tidak diubah.
+URL API bisa diganti di **Pengaturan → Database MegaSoft**.
+
+Kalau server MegaSoft tidak bisa dihubungi dari cloud, aplikasi otomatis
+mencoba `rekap_bulanan.json` di URL yang sama. Berkas itu dibuat oleh refresh
+harian GitHub Actions dan berisi rekap bulan berjalan + bulan sebelumnya.
+Toast akan menyebut waktu snapshot, mis. `cadangan 2026-12-11 06:00 WIB`.
+Kalau snapshot juga tidak ada, scan menampilkan pesan gagal dan data yang
+sudah ada **tidak diubah** (tidak pernah memakai rekap sebagian).
 
 ## Grup awal
 
