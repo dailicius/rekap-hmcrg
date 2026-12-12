@@ -35,6 +35,20 @@ Tidak ada lagi halaman stok ACC/HP atau dashboard terpisah.
 Tanpa token, aplikasi tetap berjalan dan menyimpan data di browser
 (`localStorage`). Data baru dikirim ke GitHub setelah terhubung.
 
+## Atur posisi & kategori
+
+- **Urutan grup** — tombol `↑` / `↓` di kepala grup memindahkan grup di dalam
+  SP atau VCR. Urutan ini ikut menentukan urutan heading di laporan.
+- **Pindah produk** — tombol `⇄` di tiap produk membuka pilihan grup. Produk
+  bisa dipindah ke grup lain, termasuk dari **SP ke VCR** atau sebaliknya.
+  Qty yang sudah diisi tetap ikut karena tersimpan per ID produk.
+- **Pindah grup** — grup tambahan punya tombol `⇄` di kepalanya untuk pindah
+  seluruh grup (beserta produk dan qty-nya) ke SP/VCR. Grup bawaan tidak bisa
+  dipindah kategori, tetapi produk di dalamnya bisa dipindah satu per satu.
+- Pilihan posisi/kategori disimpan bersama data dan ikut terkirim ke GitHub.
+  Produk hasil scan yang sudah dipindah tetap di posisi pilihan saat scan
+  diulang (tidak dibuat duplikat).
+
 ## Scan otomatis dari MegaSoft
 
 Tombol **Scan MegaSoft** di tab Penjualan memanggil endpoint rekap milik
@@ -88,9 +102,11 @@ Katalog awal hanya berisi grup; produk ditambahkan sendiri lewat tombol
 
 `V SMART`, `V TSEL`, `V BYU`, `V XL`, `V AIGO`, `V ISAT`, `V TRI`
 
-Grup bawaan **terkunci**: namanya tidak bisa diubah dan grupnya tidak bisa
-dihapus. Produk di dalamnya tetap bisa ditambah, diubah, dan dihapus. Grup
-tambahan di luar daftar itu tetap bisa dibuat lewat **+ Tambah grup**.
+Grup bawaan **terkunci**: namanya tidak bisa diubah, grupnya tidak bisa
+dihapus, dan kategorinya tidak bisa dipindah. Urutannya tetap bisa digeser
+dengan `↑` / `↓`, dan produk di dalamnya bisa ditambah, diubah, dipindah, atau
+dihapus. Grup tambahan di luar daftar itu tetap bisa dibuat lewat
+**+ Tambah grup** dan bisa dipindah ke SP/VCR.
 
 ## Model data
 
@@ -128,7 +144,8 @@ tambahan di luar daftar itu tetap bisa dibuat lewat **+ Tambah grup**.
 ```
 
 - `catalog.SP` / `catalog.VCR` berisi grup. Tiap grup punya produk di `items`.
-- `locked: true` membuat grup tidak bisa diganti nama atau dihapus.
+- `locked: true` membuat grup tidak bisa diganti nama, dihapus, atau dipindah
+  kategori. Urutan grup tetap bisa diubah.
 - `flat: true` membuat judul grup tidak dicetak di laporan (khusus grup
   tambahan).
 - `sales[bulan][idProduk]` menyimpan daftar entri qty. Setiap angka adalah

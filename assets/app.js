@@ -9,7 +9,7 @@
   var CATS = ['SP', 'VCR'];
   var MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-  var APP_VERSION = '4.3.0';
+  var APP_VERSION = '4.4.0';
 
   var DEFAULT_CFG = {
     owner: 'dailicius',
@@ -141,17 +141,19 @@
       var byId = {};
       catalog[cat].forEach(function (g) { byId[g.id] = g; });
 
-      var ordered = defaults.map(function (dg) {
-        var g = byId[dg.id];
-        if (!g) return cloneGroups([dg])[0];
-        g.name = dg.name;
-        g.flat = false;
-        g.locked = true;
-        return g;
-      });
+      /* Pertahankan urutan pilihan pengguna; grup bawaan hanya ditambahkan
+         kalau belum ada, tidak dipaksa ke urutan awal. */
+      var ordered = catalog[cat].slice();
 
-      catalog[cat].forEach(function (g) {
-        if (!defaults.some(function (dg) { return dg.id === g.id; })) ordered.push(g);
+      defaults.forEach(function (dg) {
+        var g = byId[dg.id];
+        if (g) {
+          g.name = dg.name;
+          g.flat = false;
+          g.locked = true;
+        } else {
+          ordered.push(cloneGroups([dg])[0]);
+        }
       });
       catalog[cat] = ordered;
     });
@@ -666,12 +668,24 @@
       ? g.items.map(function (it) { return itemRowHTML(cat, g, it); }).join('')
       : '<div class="empty">Belum ada produk.</div>';
 
-    var actions = g.locked
+    var list = data.catalog[cat] || [];
+    var idx = list.indexOf(g);
+    var upOff = idx <= 0 ? ' disabled' : '';
+    var downOff = idx < 0 || idx >= list.length - 1 ? ' disabled' : '';
+    var orderBtns =
+      '<button type="button" class="mini" data-move-group="up" data-cat="' + cat + '" data-group="' + esc(g.id) +
+      '" title="Naikkan grup" aria-label="Naikkan grup"' + upOff + '>&#8593;</button>' +
+      '<button type="button" class="mini" data-move-group="down" data-cat="' + cat + '" data-group="' + esc(g.id) +
+      '" title="Turunkan grup" aria-label="Turunkan grup"' + downOff + '>&#8595;</button>';
+
+    var actions = orderBtns + (g.locked
       ? '<span class="lock-badge" title="Grup tetap, tidak bisa diubah">terkunci</span>'
       : '<label class="flat-toggle" title="Sembunyikan judul grup di laporan">' +
         '<input type="checkbox" data-group-flat="' + esc(g.id) + '" data-cat="' + cat + '"' + (g.flat ? ' checked' : '') + '> flat</label>' +
         '<button type="button" class="mini" data-edit-group="' + esc(g.id) + '" data-cat="' + cat + '" title="Ubah nama grup">&#9998;</button>' +
-        '<button type="button" class="mini is-danger" data-del-group="' + esc(g.id) + '" data-cat="' + cat + '" title="Hapus grup">&#215;</button>';
+        '<button type="button" class="mini" data-move-group-cat="' + esc(g.id) + '" data-cat="' + cat +
+        '" title="Pindah grup ke ' + (cat === 'SP' ? 'VCR' : 'SP') + '">&#8644;</button>' +
+        '<button type="button" class="mini is-danger" data-del-group="' + esc(g.id) + '" data-cat="' + cat + '" title="Hapus grup">&#215;</button>');
 
     return '<div class="card group-card" data-group-card="' + esc(g.id) + '">' +
       '<div class="card-head">' +
@@ -713,6 +727,7 @@
       '</div>' +
       '<div class="row-actions">' +
       '<button type="button" class="mini" data-edit-item="' + esc(it.id) + '" data-cat="' + cat + '" data-group="' + esc(g.id) + '" title="Ubah nama produk">&#9998;</button>' +
+      '<button type="button" class="mini" data-move-item="' + esc(it.id) + '" title="Pindah grup / kategori">&#8644;</button>' +
       '<button type="button" class="mini is-danger" data-del-item="' + esc(it.id) + '" data-cat="' + cat + '" data-group="' + esc(g.id) + '" title="Hapus produk">&#215;</button>' +
       '</div>' +
       '<div class="entry-add">' +
@@ -958,12 +973,13 @@
       var titleEl = $('#modalTitle');
       var msgEl = $('#modalMsg');
       var inputEl = $('#modalInput');
+      var selectEl = $('#modalSelect');
       var okBtn = $('#modalOk');
       var cancelBtn = $('#modalCancel');
       var iconEl = $('#modalIcon');
 
       titleEl.textContent = opts.title || 'Konfirmasi';
-      iconEl.textContent = opts.input ? '\u270E' : (opts.danger ? '!' : '?');
+      iconEl.textContent = (opts.input || opts.select) ? '\u270E' : (opts.danger ? '!' : '?');
       iconEl.className = 'modal-icon' + (opts.danger ? ' is-danger' : '');
       if (opts.message) {
         msgEl.textContent = opts.message;
@@ -979,6 +995,17 @@
       } else {
         inputEl.hidden = true;
         inputEl.value = '';
+      }
+      if (opts.select && opts.select.length) {
+        selectEl.hidden = false;
+        selectEl.innerHTML = opts.select.map(function (opt) {
+          return '<option value="' + esc(opt.value) + '">' + esc(opt.label) + '</option>';
+        }).join('');
+        selectEl.value = opts.selectValue != null ? String(opts.selectValue) : String(opts.select[0].value);
+        if (selectEl.selectedIndex < 0) selectEl.selectedIndex = 0;
+      } else {
+        selectEl.hidden = true;
+        selectEl.innerHTML = '';
       }
       okBtn.textContent = opts.okText || 'OK';
       cancelBtn.textContent = opts.cancelText || 'Batal';
@@ -996,9 +1023,18 @@
       modalResolve = resolve;
       setTimeout(function () {
         if (opts.input) { inputEl.focus(); inputEl.select(); }
+        else if (opts.select && opts.select.length) selectEl.focus();
         else okBtn.focus();
       }, 40);
     });
+  }
+
+  function modalValue() {
+    var inputEl = $('#modalInput');
+    var selectEl = $('#modalSelect');
+    if (selectEl && !selectEl.hidden) return selectEl.value;
+    if (inputEl && !inputEl.hidden) return inputEl.value;
+    return true;
   }
 
   function modalConfirm(title, message, opts) {
@@ -1010,6 +1046,14 @@
       title: title, message: message, input: true, value: value
     }, opts || {})).then(function (v) {
       return v === null ? null : String(v).trim();
+    });
+  }
+
+  function modalChoose(title, message, options, value, opts) {
+    return openModal(Object.assign({
+      title: title, message: message, select: options, selectValue: value
+    }, opts || {})).then(function (v) {
+      return v === null ? null : String(v);
     });
   }
 
@@ -1071,8 +1115,10 @@
 
   function ensureMsItem(cat, p) {
     var id = msItemId(cat, p);
+    /* Kalau produk sudah dipindah pengguna ke grup/kategori lain, hormati
+       posisi itu dan jangan buat duplikat. */
     var found = findItem(id);
-    if (found && found.cat === cat) return found;
+    if (found) return found;
 
     var name = String(p.nama || '').replace(/\s+/g, ' ').trim().slice(0, 80);
     if (!name) name = 'SKU ' + (p.sku || '');
@@ -1299,6 +1345,89 @@
       commitChange(renderSales);
       renderReport();
       toast('Grup dihapus.', 'ok');
+    });
+  }
+
+  function reorderGroup(cat, id, dir) {
+    var found = findGroup(cat, id);
+    if (!found) return;
+    var target = dir === 'up' ? found.index - 1 : found.index + 1;
+    if (target < 0 || target >= found.list.length) return;
+    var tmp = found.list[found.index];
+    found.list[found.index] = found.list[target];
+    found.list[target] = tmp;
+    commitChange(renderSales);
+    renderReport();
+  }
+
+  function moveGroupCategory(cat, id) {
+    var found = findGroup(cat, id);
+    if (!found) return;
+    if (found.group.locked) {
+      toast('Grup bawaan tidak bisa dipindah kategori. Pindahkan produknya satu per satu.', 'error');
+      return;
+    }
+    var other = cat === 'SP' ? 'VCR' : 'SP';
+    var g = found.group;
+    var dup = data.catalog[other].some(function (x) {
+      return x.name.toLowerCase() === g.name.toLowerCase();
+    });
+    if (dup) {
+      toast('Di ' + other + ' sudah ada grup bernama "' + g.name + '".', 'error');
+      return;
+    }
+    modalConfirm('Pindah grup ke ' + other + '?',
+      'Grup "' + g.name + '" dan ' + g.items.length + ' produknya akan pindah dari ' +
+      cat + ' ke ' + other + '. Qty yang sudah diisi tetap ikut.',
+      { okText: 'Pindah ke ' + other }
+    ).then(function (ok) {
+      if (!ok) return;
+      found.list.splice(found.index, 1);
+      data.catalog[other].push(g);
+      commitChange(renderSales);
+      renderReport();
+      toast('Grup dipindah ke ' + other + '.', 'ok');
+    });
+  }
+
+  function moveItem(id) {
+    var found = findItem(id);
+    if (!found) return;
+    var options = [];
+    CATS.forEach(function (cat) {
+      data.catalog[cat].forEach(function (g) {
+        options.push({
+          value: cat + '|' + g.id,
+          label: groupLabel(cat, g) + (g.items.length ? ' · ' + g.items.length + ' produk' : '')
+        });
+      });
+    });
+    var current = found.cat + '|' + found.group.id;
+
+    modalChoose('Pindah produk',
+      'Pilih grup tujuan untuk "' + found.item.name + '". Bisa pindah ke SP atau VCR.',
+      options, current, { okText: 'Pindah' }
+    ).then(function (choice) {
+      if (!choice) return;
+      var sep = choice.indexOf('|');
+      var targetCat = choice.slice(0, sep);
+      var targetId = choice.slice(sep + 1);
+      if (targetCat === found.cat && targetId === found.group.id) return;
+
+      var target = findGroup(targetCat, targetId);
+      if (!target) return;
+      var dup = target.group.items.some(function (it) {
+        return it !== found.item && it.name.toLowerCase() === found.item.name.toLowerCase();
+      });
+      if (dup) {
+        toast('Produk dengan nama itu sudah ada di grup tujuan.', 'error');
+        return;
+      }
+      found.list.splice(found.index, 1);
+      target.group.items.push(found.item);
+      commitChange(renderSales);
+      renderReport();
+      toast('Produk dipindah ke ' + groupLabel(targetCat, target.group) + '.', 'ok');
     });
   }
 
@@ -1607,6 +1736,25 @@
     document.addEventListener('click', function (e) {
       if (!e.target.closest('#periodPicker')) closeMonthPicker();
 
+      var moveGroupBtn = e.target.closest('[data-move-group]');
+      if (moveGroupBtn) {
+        reorderGroup(moveGroupBtn.getAttribute('data-cat'), moveGroupBtn.getAttribute('data-group'),
+          moveGroupBtn.getAttribute('data-move-group'));
+        return;
+      }
+
+      var moveGroupCatBtn = e.target.closest('[data-move-group-cat]');
+      if (moveGroupCatBtn) {
+        moveGroupCategory(moveGroupCatBtn.getAttribute('data-cat'), moveGroupCatBtn.getAttribute('data-move-group-cat'));
+        return;
+      }
+
+      var moveItemBtn = e.target.closest('[data-move-item]');
+      if (moveItemBtn) {
+        moveItem(moveItemBtn.getAttribute('data-move-item'));
+        return;
+      }
+
       var addGroupBtn = e.target.closest('[data-add-group]');
       if (addGroupBtn) { openGroupForm(addGroupBtn.getAttribute('data-add-group')); return; }
 
@@ -1738,8 +1886,7 @@
 
     /* modal */
     $('#modalOk').addEventListener('click', function () {
-      var inputEl = $('#modalInput');
-      closeModal(inputEl.hidden ? true : inputEl.value);
+      closeModal(modalValue());
     });
     $('#modalCancel').addEventListener('click', function () { closeModal(null); });
     $('#modal').addEventListener('click', function (e) {
@@ -1753,8 +1900,7 @@
         closeModal(null);
       } else if (e.key === 'Enter') {
         e.preventDefault();
-        var inputEl = $('#modalInput');
-        closeModal(inputEl.hidden ? true : inputEl.value);
+        closeModal(modalValue());
       }
     });
 

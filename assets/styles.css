@@ -1033,6 +1033,7 @@ body.modal-open { overflow: hidden; }
   font-weight: 600;
 }
 .modal-input:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.modal-select { padding: 0 8px; appearance: auto; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
 .btn-danger:hover { background: #991b1b; border-color: #991b1b; }
