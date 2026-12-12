@@ -3,10 +3,11 @@
 Web rekap **penjualan bulanan SP & VCR** untuk HM Caringin. Penjualan diisi
 sebagai **entri qty berulang** — satu produk boleh punya banyak entri dalam
 sebulan, lalu otomatis dijumlah. Minimalis, tanpa framework, tanpa CDN. Data
-disimpan di repo GitHub private sebagai satu file JSON.
+disimpan otomatis di **localStorage browser**; cadangan manual lewat ekspor
+JSON.
 
 - **Aplikasi:** https://dailicius.github.io/rekap-hmcrg/
-- **Database:** repo private `dailicius/rekap-hmcrg-data` → `data-v4.json`
+- **Penyimpanan:** localStorage browser (per perangkat, tanpa server data)
 
 ## Halaman
 
@@ -15,8 +16,8 @@ disimpan di repo GitHub private sebagai satu file JSON.
 2. **Penjualan** — pilih bulan, lalu tambahkan qty tiap produk. Entri bisa
    ditambah berkali-kali; total bulan dijumlah otomatis. Tombol
    **Scan MegaSoft** menarik qty SP/VCR sebulan langsung dari database COJ.
-3. **Pengaturan** — nama cabang, URL API MegaSoft, koneksi GitHub, cadangan
-   data.
+3. **Pengaturan** — nama cabang, URL API MegaSoft, penyimpanan lokal, dan
+   cadangan data.
 
 Tidak ada lagi halaman stok ACC/HP atau dashboard terpisah.
 
@@ -32,8 +33,8 @@ Tidak ada lagi halaman stok ACC/HP atau dashboard terpisah.
    per satu. Semua entri dijumlah menjadi total bulan.
 6. Tab **Laporan** → salin teks laporan.
 
-Tanpa token, aplikasi tetap berjalan dan menyimpan data di browser
-(`localStorage`). Data baru dikirim ke GitHub setelah terhubung.
+Setiap perubahan langsung tersimpan otomatis di browser ini. Tidak perlu
+token atau koneksi database.
 
 ## Atur posisi & kategori
 
@@ -45,9 +46,9 @@ Tanpa token, aplikasi tetap berjalan dan menyimpan data di browser
 - **Pindah grup** — grup tambahan punya tombol `⇄` di kepalanya untuk pindah
   seluruh grup (beserta produk dan qty-nya) ke SP/VCR. Grup bawaan tidak bisa
   dipindah kategori, tetapi produk di dalamnya bisa dipindah satu per satu.
-- Pilihan posisi/kategori disimpan bersama data dan ikut terkirim ke GitHub.
-  Produk hasil scan yang sudah dipindah tetap di posisi pilihan saat scan
-  diulang (tidak dibuat duplikat).
+- Pilihan posisi/kategori disimpan bersama data di browser ini. Produk hasil
+  scan yang sudah dipindah tetap di posisi pilihan saat scan diulang (tidak
+  dibuat duplikat).
 
 ## Scan otomatis dari MegaSoft
 
@@ -84,7 +85,7 @@ URL API bisa diganti di **Pengaturan → Database MegaSoft**.
 
 Kalau server MegaSoft tidak bisa dihubungi dari cloud, aplikasi otomatis
 mencoba `rekap_bulanan.json` di URL yang sama. Berkas itu dibuat oleh refresh
-harian GitHub Actions dan berisi rekap bulan berjalan + bulan sebelumnya.
+harian di server cadangan dan berisi rekap bulan berjalan + bulan sebelumnya.
 Toast akan menyebut waktu snapshot, mis. `cadangan 2026-12-11 06:00 WIB`.
 Kalau snapshot juga tidak ada, scan menampilkan pesan gagal dan data yang
 sudah ada **tidak diubah** (tidak pernah memakai rekap sebagian).
@@ -174,15 +175,18 @@ V AIGO:
 - Opsi **Hanya yang terjual** menyembunyikan produk dengan qty 0.
 - Laporan bisa disalin atau diunduh sebagai `.txt`.
 
-## Keamanan
+## Penyimpanan & cadangan
 
-- Token **hanya** disimpan di `localStorage` browser, tidak pernah ditulis ke
-  repo atau dikirim ke server lain selain `api.github.com`.
-- Gunakan fine-grained token yang dibatasi ke repo data saja, permission
-  **Contents: Read and write**.
-- Jika token bocor: revoke di GitHub → buat token baru → tempel ulang.
-- Aplikasi publik, tetapi data tetap private karena repo data private dan
-  butuh token untuk membaca/menulis.
+- Semua data disimpan di `localStorage` dengan kunci
+  `rekap_hmcrg_data_v5`, hanya di browser dan perangkat yang dipakai.
+- Aplikasi meminta penyimpanan permanen ke browser bila didukung, supaya data
+  tidak mudah dibersihkan otomatis. Tetap unduh cadangan berkala.
+- Data **tidak** dikirim ke GitHub, server data, atau layanan lain. Hanya scan
+  MegaSoft yang memanggil API rekap (read-only).
+- Menghapus data situs, memakai mode privat, atau berganti perangkat/browser
+  akan menghilangkan rekap lokal.
+- Pindah perangkat: **Unduh cadangan** di perangkat lama, lalu **Impor
+  cadangan** di perangkat baru.
 
 ## Pengembangan
 
@@ -205,5 +209,6 @@ Lalu buka `http://localhost:8080`.
 
 ## Backup
 
-Tab **Pengaturan** → **Unduh JSON**. Simpan file tersebut secara berkala.
-Untuk memulihkan, gunakan **Impor JSON**.
+Tab **Pengaturan** → **Unduh cadangan**. Simpan file JSON tersebut secara
+berkala di penyimpanan lain (Google Drive, WhatsApp sendiri, atau komputer).
+Untuk memulihkan, gunakan **Impor cadangan**.

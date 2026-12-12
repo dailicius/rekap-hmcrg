@@ -3,19 +3,16 @@
   'use strict';
 
   var LS_DATA = 'rekap_hmcrg_data_v5';
-  var LS_CFG = 'rekap_hmcrg_cfg_v4';
-  var LS_TOKEN = 'rekap_hmcrg_token_v1';
+  var LS_CFG = 'rekap_hmcrg_cfg_v5';
+  var LEGACY_CFG = 'rekap_hmcrg_cfg_v4';
+  var LEGACY_TOKEN = 'rekap_hmcrg_token_v1';
 
   var CATS = ['SP', 'VCR'];
   var MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-  var APP_VERSION = '4.4.0';
+  var APP_VERSION = '5.0.0';
 
   var DEFAULT_CFG = {
-    owner: 'dailicius',
-    repo: 'rekap-hmcrg-data',
-    branch: 'main',
-    path: 'data-v4.json',
     megasoft: 'https://coj-beige.vercel.app'
   };
 
@@ -181,19 +178,16 @@
   }
 
   /* ---------------- state ---------------- */
-  var data, cfg, token;
+  var data, cfg;
   var tab = 'report';
   var period = currentMonth();
   var popYear = Number(period.slice(0, 4));
   var onlySold = false;
   var includeTotals = false;
-  var hasLocalData = false;
-  var saveTimer = null;
-  var saving = false;
-  var queuedPush = false;
   var pendingFocus = null;
-  var connInfo = '';
   var toastTimer = null;
+  var storageWarned = false;
+  var storageFailed = false;
 
   /* ---------------- normalize ---------------- */
   function normCatalog(rawCatalog) {
@@ -321,10 +315,19 @@
   }
 
   function loadState() {
-    cfg = Object.assign({}, DEFAULT_CFG, readJSON(LS_CFG, readJSON('rekap_hmcrg_cfg_v3', {})));
-    token = localStorage.getItem(LS_TOKEN) || '';
+    var storedCfg = readJSON(LS_CFG, null);
+    if (!storedCfg || typeof storedCfg !== 'object') {
+      storedCfg = readJSON(LEGACY_CFG, {});
+    }
+    cfg = {
+      megasoft: storedCfg && typeof storedCfg.megasoft === 'string' && storedCfg.megasoft
+        ? storedCfg.megasoft
+        : DEFAULT_CFG.megasoft
+    };
+    /* Token GitHub dari versi lama tidak dipakai lagi; bersihkan dari browser. */
+    try { localStorage.removeItem(LEGACY_TOKEN); } catch (e) {}
+
     var raw = readJSON(LS_DATA, readJSON('rekap_hmcrg_data_v4', null));
-    hasLocalData = !!raw;
     data = normalizeData(raw);
   }
 
@@ -332,212 +335,83 @@
     if (touch !== false) data.updatedAt = new Date().toISOString();
     try {
       localStorage.setItem(LS_DATA, JSON.stringify(data));
-      hasLocalData = true;
+      storageWarned = false;
+      storageFailed = false;
+      return true;
     } catch (e) {
-      toast('Gagal menyimpan ke browser: ' + e.message, 'error');
+      storageFailed = true;
+      if (!storageWarned) {
+        storageWarned = true;
+        toast('Gagal menyimpan ke browser: ' + e.message, 'error');
+      }
+      setPill('error', 'Gagal');
+      return false;
     }
   }
 
   function saveConfig() {
     try {
       localStorage.setItem(LS_CFG, JSON.stringify(cfg));
-      if (token) localStorage.setItem(LS_TOKEN, token);
-      else localStorage.removeItem(LS_TOKEN);
     } catch (e) {
       toast('Gagal menyimpan pengaturan: ' + e.message, 'error');
     }
   }
 
-  /* ---------------- github ---------------- */
-  function apiPath() {
-    var p = String(cfg.path || 'data-v4.json').replace(/^\/+/, '');
-    return '/repos/' + encodeURIComponent(cfg.owner) + '/' + encodeURIComponent(cfg.repo) +
-      '/contents/' + p.split('/').map(encodeURIComponent).join('/');
-  }
-
-  function ghError(message, status, body) {
-    var e = new Error(message);
-    e.status = status;
-    e.body = body;
-    return e;
-  }
-
-  function gh(path, opts) {
-    opts = opts || {};
-    var headers = {
-      'Accept': 'application/vnd.github+json',
-      'Authorization': 'Bearer ' + token,
-      'X-GitHub-Api-Version': '2022-11-28'
-    };
-    if (opts.body) headers['Content-Type'] = 'application/json';
-    return fetch('https://api.github.com' + path, {
-      method: opts.method || 'GET',
-      headers: headers,
-      body: opts.body || undefined,
-      cache: 'no-store'
-    }).then(function (r) {
-      return r.text().then(function (txt) {
-        var body = null;
-        try { body = txt ? JSON.parse(txt) : null; } catch (e) { body = txt; }
-        if (!r.ok) throw ghError(body && body.message ? body.message : ('HTTP ' + r.status), r.status, body);
-        return body;
+  /* ---------------- local storage ---------------- */
+  function formatDateTime(iso) {
+    if (!iso) return '-';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '-';
+    try {
+      return d.toLocaleString('id-ID', {
+        day: 'numeric', month: 'short', year: 'numeric',
+        hour: '2-digit', minute: '2-digit'
       });
-    });
-  }
-
-  function b64encode(str) {
-    var bytes = new TextEncoder().encode(str);
-    var bin = '';
-    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-    return btoa(bin);
-  }
-
-  function b64decode(b64) {
-    var bin = atob(String(b64 || '').replace(/\s/g, ''));
-    var bytes = new Uint8Array(bin.length);
-    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return new TextDecoder().decode(bytes);
-  }
-
-  function ghGetFile() {
-    return gh(apiPath() + '?ref=' + encodeURIComponent(cfg.branch)).then(function (res) {
-      if (!res || typeof res.content !== 'string') throw ghError('Isi file data tidak valid.', 0, res);
-      var text = b64decode(res.content);
-      var obj;
-      try { obj = JSON.parse(text); } catch (e) { throw ghError('Isi ' + cfg.path + ' bukan JSON valid.', 0); }
-      return { sha: res.sha, size: res.size, data: normalizeData(obj) };
-    });
-  }
-
-  function ghHead() {
-    return gh(apiPath() + '?ref=' + encodeURIComponent(cfg.branch)).then(function (res) {
-      return { sha: res.sha, size: res.size };
-    });
-  }
-
-  function setPill(kind, text) {
-    var el = $('#syncPill');
-    var t = $('#syncText');
-    if (!el || !t) return;
-    el.className = 'pill' + (kind ? ' is-' + kind : '');
-    t.textContent = text;
-    el.title = text + (connInfo ? ' · ' + connInfo : '');
-  }
-
-  function pushRemote(manual) {
-    if (!token) {
-      if (manual) toast('Isi token GitHub dulu di Pengaturan.', 'error');
-      return Promise.resolve(false);
+    } catch (e) {
+      return d.toISOString().slice(0, 16).replace('T', ' ');
     }
-    if (saving) {
-      queuedPush = true;
-      return Promise.resolve(false);
-    }
-    saving = true;
-    setPill('syncing', 'Mengirim…');
-
-    var body = {
-      message: 'rekap: ' + new Date().toISOString(),
-      content: b64encode(JSON.stringify(data, null, 2)),
-      branch: cfg.branch
-    };
-
-    function put() {
-      return ghHead().then(function (meta) {
-        body.sha = meta.sha;
-      }).catch(function (e) {
-        if (e.status !== 404) throw e;
-        delete body.sha;
-      }).then(function () {
-        return gh(apiPath(), { method: 'PUT', body: JSON.stringify(body) });
-      });
-    }
-
-    return put().catch(function (e) {
-      if (e.status === 409 || e.status === 422) {
-        delete body.sha;
-        return put();
-      }
-      throw e;
-    }).then(function () {
-      persistLocal(false);
-      connInfo = 'Tersimpan ' + timeNow();
-      setPill('saved', 'Tersimpan');
-      renderSettingsStatus();
-      if (manual) toast('Data terkirim ke GitHub.', 'ok');
-      return true;
-    }).catch(function (e) {
-      connInfo = 'Gagal mengirim: ' + e.message;
-      setPill('error', 'Gagal');
-      renderSettingsStatus();
-      if (manual) toast('Gagal mengirim: ' + e.message, 'error');
-      return false;
-    }).then(function (ok) {
-      saving = false;
-      if (queuedPush) {
-        queuedPush = false;
-        setTimeout(function () { pushRemote(false); }, 250);
-      }
-      return ok;
-    });
   }
 
-  function pullRemote(manual) {
-    if (!token) {
-      if (manual) toast('Isi token GitHub dulu di Pengaturan.', 'error');
-      return Promise.resolve(false);
-    }
-    if (saving) {
-      if (manual) toast('Tunggu pengiriman selesai sebentar.', 'error');
-      return Promise.resolve(false);
-    }
-    setPill('syncing', 'Menarik…');
-    return ghGetFile().then(function (file) {
-      data = file.data;
-      persistLocal(false);
-      renderAll();
-      connInfo = 'Data ditarik ' + timeNow();
-      setPill('saved', 'Tersimpan');
-      renderSettingsStatus();
-      if (manual) toast('Data terbaru diambil dari GitHub.', 'ok');
-      return true;
-    }).catch(function (e) {
-      if (e.status === 404) return pushRemote(manual);
-      connInfo = 'Gagal menarik: ' + e.message;
-      setPill('error', 'Gagal');
-      renderSettingsStatus();
-      if (manual) toast('Gagal menarik: ' + e.message, 'error');
-      return false;
-    });
+  function formatBytes(n) {
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(1).replace('.', ',') + ' KB';
+    return (n / 1048576).toFixed(1).replace('.', ',') + ' MB';
   }
 
-  function initialSync() {
-    if (!token) {
-      setPill('', 'Lokal');
-      return;
+  function storageSummary() {
+    var raw = '';
+    try { raw = localStorage.getItem(LS_DATA) || ''; } catch (e) {}
+    var bytes = raw ? raw.length * 2 : JSON.stringify(data).length * 2;
+    return formatBytes(bytes);
+  }
+
+  function renderStorageStatus() {
+    var pill = $('#storagePill');
+    if (pill) {
+      pill.textContent = storageFailed ? 'Gagal' : 'Aktif';
+      pill.className = 'pill pill-sm' + (storageFailed ? ' is-error' : ' is-saved');
     }
-    setPill('syncing', 'Menghubungkan…');
-    ghGetFile().then(function (file) {
-      var remote = file.data;
-      var remoteTs = Date.parse(remote.updatedAt) || 0;
-      var localTs = Date.parse(data.updatedAt) || 0;
-      if (!hasLocalData || remoteTs >= localTs) {
-        data = remote;
-        persistLocal(false);
-        renderAll();
-        connInfo = 'Data GitHub dimuat ' + timeNow();
-        setPill('saved', 'Tersimpan');
-      } else {
-        return pushRemote(false).then(function (ok) {
-          if (ok) connInfo = 'Data lokal dikirim ' + timeNow();
-        });
-      }
-    }).catch(function (e) {
-      if (e.status === 404) return pushRemote(false);
-      connInfo = 'Gagal memuat: ' + e.message;
-      setPill('error', 'Gagal');
-      renderSettingsStatus();
-    });
+    var size = $('#storageSize');
+    if (size) size.textContent = storageSummary();
+    var updated = $('#storageUpdated');
+    if (updated) updated.textContent = formatDateTime(data.updatedAt);
+    var status = $('#storageStatus');
+    if (status) {
+      status.textContent = storageFailed
+        ? 'Gagal menyimpan ke browser. Unduh cadangan sekarang agar data tidak hilang.'
+        : 'Tersimpan otomatis di browser ini · ' + formatDateTime(data.updatedAt);
+      status.className = 'status-line ' + (storageFailed ? 'is-err' : 'is-ok');
+    }
+  }
+
+  function requestPersistentStorage() {
+    if (!navigator.storage || !navigator.storage.persist) return;
+    var already = navigator.storage.persisted
+      ? navigator.storage.persisted()
+      : Promise.resolve(false);
+    already.then(function (ok) {
+      if (!ok) navigator.storage.persist();
+    }).catch(function () {});
   }
 
   /* ---------------- totals ---------------- */
@@ -870,41 +744,24 @@
   }
 
   /* ---------------- render: settings ---------------- */
-  function renderSettings() {
-    $('#cfgBranchName').value = data.branch || 'HMCRG';
-    $('#cfgOwner').value = cfg.owner;
-    $('#cfgRepo').value = cfg.repo;
-    $('#cfgBranch').value = cfg.branch;
-    $('#cfgPath').value = cfg.path;
-    var tokenInput = $('#cfgToken');
-    if (tokenInput) {
-      tokenInput.value = token;
-      tokenInput.classList.add('is-masked');
-    }
-    var toggle = $('#btnToggleToken');
-    if (toggle) toggle.textContent = 'Lihat';
-    var msInput = $('#cfgMegasoft');
-    if (msInput) msInput.value = cfg.megasoft || DEFAULT_CFG.megasoft;
-    $('#appVersion').textContent = APP_VERSION;
-    renderSettingsStatus();
+  /* ---------------- render: settings ---------------- */
+  function setPill(kind, text, title) {
+    var el = $('#syncPill');
+    var t = $('#syncText');
+    if (!el || !t) return;
+    el.className = 'pill' + (kind ? ' is-' + kind : '');
+    t.textContent = text;
+    el.title = title || text;
   }
 
-  function renderSettingsStatus() {
-    var pill = $('#connPill');
-    if (pill) {
-      pill.textContent = token ? 'Terhubung' : 'Belum terhubung';
-      pill.className = 'pill pill-sm' + (token ? ' is-saved' : '');
-    }
-    var status = $('#connStatus');
-    if (status) {
-      var text = connInfo || (token
-        ? 'Siap. Repo ' + cfg.owner + '/' + cfg.repo + ' · ' + cfg.branch + ' · ' + cfg.path
-        : 'Belum ada token. Data tetap bisa dipakai dan tersimpan lokal.');
-      status.textContent = text;
-      status.className = 'status-line' + (/Gagal/.test(text) ? ' is-err' : (connInfo ? ' is-ok' : ''));
-    }
-    var hint = $('#tokenRepoHint');
-    if (hint) hint.textContent = cfg.repo || 'rekap-hmcrg-data';
+  function renderSettings() {
+    var branch = $('#cfgBranchName');
+    if (branch) branch.value = data.branch || 'HMCRG';
+    var msInput = $('#cfgMegasoft');
+    if (msInput) msInput.value = cfg.megasoft || DEFAULT_CFG.megasoft;
+    var ver = $('#appVersion');
+    if (ver) ver.textContent = APP_VERSION;
+    renderStorageStatus();
   }
 
   function renderAll() {
@@ -1058,14 +915,10 @@
   }
 
   function commitChange(render) {
-    persistLocal(true);
-    if (token) {
-      setPill('saving', 'Menyimpan…');
-      clearTimeout(saveTimer);
-      saveTimer = setTimeout(function () { pushRemote(false); }, 1200);
-    } else {
-      setPill('', 'Lokal');
-    }
+    var ok = persistLocal(true);
+    setPill(ok ? 'saved' : 'error', ok ? 'Tersimpan' : 'Gagal',
+      ok ? 'Tersimpan otomatis di browser ini' : 'Gagal menyimpan ke browser');
+    renderStorageStatus();
     if (render) render();
   }
 
@@ -1225,7 +1078,7 @@
         })
         .then(function (obj) {
           if (!obj.products) {
-            setPill(token ? 'saved' : '', token ? 'Tersimpan' : 'Lokal');
+            setPill('saved', 'Tersimpan', 'Tersimpan otomatis di browser ini');
             toast('MegaSoft tidak menemukan penjualan SP/VCR untuk ' + monthLabel(month) + '.');
             return;
           }
@@ -1546,79 +1399,6 @@
   }
 
   /* ---------------- settings actions ---------------- */
-  function applyCfgFromForm() {
-    var next = {
-      owner: $('#cfgOwner').value.trim(),
-      repo: $('#cfgRepo').value.trim(),
-      branch: $('#cfgBranch').value.trim() || 'main',
-      path: $('#cfgPath').value.trim() || 'data-v4.json',
-      megasoft: cfg.megasoft || DEFAULT_CFG.megasoft
-    };
-    if (!next.owner || !next.repo) {
-      toast('Owner dan repo wajib diisi.', 'error');
-      return false;
-    }
-    if (!/^[\w.-]+$/.test(next.owner) || !/^[\w.-]+$/.test(next.repo)) {
-      toast('Nama owner/repo tidak valid.', 'error');
-      return false;
-    }
-    cfg = next;
-    return true;
-  }
-
-  function connect() {
-    if (!applyCfgFromForm()) return;
-    token = $('#cfgToken').value.trim();
-    if (!token) {
-      toast('Token GitHub wajib diisi.', 'error');
-      return;
-    }
-    saveConfig();
-    connInfo = 'Mengecek ' + cfg.owner + '/' + cfg.repo + '…';
-    renderSettingsStatus();
-    setPill('syncing', 'Menghubungkan…');
-
-    gh('/repos/' + encodeURIComponent(cfg.owner) + '/' + encodeURIComponent(cfg.repo)).then(function (repo) {
-      if (!repo || !repo.full_name) throw ghError('Repo tidak ditemukan.', 404);
-      return ghGetFile().catch(function (e) {
-        if (e.status !== 404) throw e;
-        return null;
-      }).then(function (file) {
-        if (!file) {
-          return pushRemote(false).then(function (ok) {
-            if (!ok) throw ghError('Gagal membuat ' + cfg.path + '.', 0);
-            connInfo = 'Terhubung. File ' + cfg.path + ' dibuat di ' + repo.full_name + '.';
-            toast('Terhubung. Database baru dibuat.', 'ok');
-          });
-        }
-        var remote = file.data;
-        var remoteTs = Date.parse(remote.updatedAt) || 0;
-        var localTs = Date.parse(data.updatedAt) || 0;
-        if (!hasLocalData || remoteTs >= localTs) {
-          data = remote;
-          persistLocal(false);
-          renderAll();
-          connInfo = 'Terhubung. Data dari ' + repo.full_name + ' dimuat.';
-          toast('Terhubung. Data GitHub dimuat.', 'ok');
-        } else {
-          return pushRemote(false).then(function (ok) {
-            if (!ok) throw ghError('Gagal mengirim data lokal.', 0);
-            connInfo = 'Terhubung. Data lokal dikirim ke ' + repo.full_name + '.';
-            toast('Terhubung. Data lokal dikirim ke GitHub.', 'ok');
-          });
-        }
-      });
-    }).then(function () {
-      if (!/Gagal/.test(connInfo)) setPill('saved', 'Tersimpan');
-      renderSettingsStatus();
-    }).catch(function (e) {
-      connInfo = 'Gagal: ' + e.message + ' (cek token, owner, dan nama repo)';
-      setPill('error', 'Gagal');
-      renderSettingsStatus();
-      toast('Koneksi gagal: ' + e.message, 'error');
-    });
-  }
-
   function exportJSON() {
     var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     var url = URL.createObjectURL(blob);
@@ -1662,7 +1442,7 @@
       okText: 'Lanjut', danger: true
     }).then(function (ok) {
       if (!ok) return;
-      return modalConfirm('Yakin reset?', 'Data di GitHub juga akan ditimpa setelah tersambung.', {
+      return modalConfirm('Yakin reset?', 'Semua rekap di browser ini akan dihapus. Unduh cadangan dulu kalau perlu.', {
         okText: 'Reset sekarang', danger: true
       });
     }).then(function (ok2) {
@@ -1923,18 +1703,11 @@
       data.branch = name;
       commitChange();
       renderReport();
-      renderSettingsStatus();
+      renderStorageStatus();
       toast('Nama cabang disimpan.', 'ok');
     });
 
-    $('#btnToggleToken').addEventListener('click', function () {
-      var input = $('#cfgToken');
-      var masked = input.classList.toggle('is-masked');
-      this.textContent = masked ? 'Lihat' : 'Sembunyikan';
-    });
-
-    var saveMs = $('#btnSaveMegasoft');
-    if (saveMs) saveMs.addEventListener('click', function () {
+    $('#btnSaveMegasoft').addEventListener('click', function () {
       var url = $('#cfgMegasoft').value.trim().replace(/\/+$/, '');
       if (url && !/^https?:\/\//i.test(url)) {
         toast('URL harus diawali http:// atau https://', 'error');
@@ -1943,44 +1716,6 @@
       cfg.megasoft = url || DEFAULT_CFG.megasoft;
       saveConfig();
       toast('URL API MegaSoft disimpan.', 'ok');
-    });
-
-    $('#btnConnect').addEventListener('click', connect);
-
-    $('#btnPull').addEventListener('click', function () {
-      if (!applyCfgFromForm()) return;
-      token = $('#cfgToken').value.trim();
-      if (!token) { toast('Isi token GitHub dulu.', 'error'); return; }
-      saveConfig();
-      modalConfirm('Tarik dari GitHub?', 'Perubahan lokal yang belum terkirim bisa tertimpa.', {
-        okText: 'Tarik'
-      }).then(function (ok) {
-        if (!ok) return;
-        clearTimeout(saveTimer);
-        pullRemote(true);
-      });
-    });
-
-    $('#btnPush').addEventListener('click', function () {
-      if (!applyCfgFromForm()) return;
-      token = $('#cfgToken').value.trim();
-      if (!token) { toast('Isi token GitHub dulu.', 'error'); return; }
-      saveConfig();
-      pushRemote(true);
-    });
-
-    $('#btnForget').addEventListener('click', function () {
-      modalConfirm('Hapus token?', 'Token akan dihapus dari browser ini. Data lokal tetap ada.', {
-        okText: 'Hapus token', danger: true
-      }).then(function (ok) {
-        if (!ok) return;
-        token = '';
-        connInfo = 'Token dihapus. Mode lokal.';
-        saveConfig();
-        renderSettings();
-        setPill('', 'Lokal');
-        toast('Token dihapus. Data tetap tersimpan lokal.', 'ok');
-      });
     });
 
     $('#btnExport').addEventListener('click', exportJSON);
@@ -1994,11 +1729,12 @@
   /* ---------------- init ---------------- */
   function init() {
     loadState();
+    persistLocal(false);
     bindEvents();
     renderAll();
-    if (!token) setPill('', 'Lokal');
-    renderSettingsStatus();
-    initialSync();
+    setPill('saved', 'Lokal', 'Semua data tersimpan otomatis di browser ini');
+    renderStorageStatus();
+    requestPersistentStorage();
   }
 
   if (document.readyState === 'loading') {

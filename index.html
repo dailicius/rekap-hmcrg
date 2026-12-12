@@ -7,7 +7,7 @@
   <meta name="description" content="Rekap penjualan bulanan SP & VCR — HMCRG.">
   <meta name="theme-color" content="#f6f7f4">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/styles.css?v=7">
+  <link rel="stylesheet" href="assets/styles.css?v=8">
 </head>
 <body>
   <header class="topbar">
@@ -148,7 +148,7 @@
       <div class="page-head">
         <div>
           <h2>Pengaturan</h2>
-          <p>Koneksi database GitHub dan identitas laporan.</p>
+          <p>Penyimpanan lokal di browser dan identitas laporan.</p>
         </div>
       </div>
 
@@ -171,7 +171,7 @@
           <h3>Database MegaSoft</h3>
           <span class="pill pill-sm">read-only</span>
         </div>
-        <p class="hint">Tarik qty SP/VCR otomatis dari server MegaSoft. Aplikasi hanya membaca; data tetap disimpan di GitHub.</p>
+        <p class="hint">Tarik qty SP/VCR otomatis dari server MegaSoft. Aplikasi hanya membaca; hasil scan disimpan di browser ini.</p>
         <div class="settings-grid">
           <label class="field field-full">
             <span>URL API rekap</span>
@@ -187,67 +187,24 @@
 
       <div class="card">
         <div class="card-head">
-          <h3>Koneksi GitHub</h3>
-          <span class="pill pill-sm" id="connPill">Belum terhubung</span>
+          <h3>Penyimpanan browser</h3>
+          <span class="pill pill-sm is-saved" id="storagePill">Aktif</span>
         </div>
-        <p class="hint">Data disimpan sebagai satu file JSON di repo <strong>private</strong>. Token hanya disimpan di browser ini, tidak pernah ditulis ke repo.</p>
-        <div class="settings-grid">
-          <label class="field">
-            <span>Owner</span>
-            <input type="text" id="cfgOwner" autocomplete="off" spellcheck="false">
-          </label>
-          <label class="field">
-            <span>Repo data</span>
-            <input type="text" id="cfgRepo" autocomplete="off" spellcheck="false">
-          </label>
-          <label class="field">
-            <span>Branch</span>
-            <input type="text" id="cfgBranch" autocomplete="off" spellcheck="false">
-          </label>
-          <label class="field">
-            <span>File</span>
-            <input type="text" id="cfgPath" autocomplete="off" spellcheck="false">
-          </label>
-          <label class="field field-full">
-            <span>Token GitHub <em>fine-grained · Contents: Read and write</em></span>
-            <div class="token-wrap">
-              <input type="text" id="cfgToken" class="token-input is-masked" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true">
-              <button type="button" class="btn btn-ghost btn-sm" id="btnToggleToken">Lihat</button>
-            </div>
-            <small class="field-hint">Tempel token GitHub di sini. Token hanya disimpan di browser ini.</small>
-          </label>
+        <p class="hint">Semua rekap disimpan otomatis di <strong>browser ini</strong> (localStorage). Tidak ada data yang dikirim ke GitHub atau server lain.</p>
+        <div class="stat-strip">
+          <div><span>Ukuran data</span><strong id="storageSize">0 KB</strong></div>
+          <div><span>Terakhir disimpan</span><strong id="storageUpdated">-</strong></div>
         </div>
+        <p class="status-line is-ok" id="storageStatus">Tersimpan otomatis di browser ini.</p>
+        <p class="hint">Data terikat ke browser dan perangkat ini. Menghapus data situs, memakai mode privat, atau berganti perangkat akan menghilangkan rekap. Unduh cadangan JSON secara berkala.</p>
         <div class="btn-row">
-          <button type="button" class="btn btn-primary" id="btnConnect">Simpan &amp; hubungkan</button>
-          <button type="button" class="btn" id="btnPull">Tarik dari GitHub</button>
-          <button type="button" class="btn" id="btnPush">Kirim ke GitHub</button>
-          <button type="button" class="btn btn-danger-ghost" id="btnForget">Hapus token</button>
-        </div>
-        <p class="status-line" id="connStatus">Belum ada token. Data tetap bisa dipakai dan tersimpan lokal.</p>
-      </div>
-
-      <div class="card">
-        <div class="card-head"><h3>Cadangan data</h3></div>
-        <p class="hint">Ekspor JSON secara berkala. Data lokal tersimpan di browser ini dan tidak otomatis pindah perangkat.</p>
-        <div class="btn-row">
-          <button type="button" class="btn" id="btnExport">Unduh JSON</button>
-          <label class="btn file-btn">Impor JSON<input type="file" id="fileImport" accept="application/json,.json" hidden></label>
+          <button type="button" class="btn" id="btnExport">Unduh cadangan</button>
+          <label class="btn file-btn">Impor cadangan<input type="file" id="fileImport" accept="application/json,.json" hidden></label>
           <button type="button" class="btn btn-danger-ghost" id="btnReset">Reset data</button>
         </div>
       </div>
 
-      <div class="card">
-        <div class="card-head"><h3>Cara membuat token</h3></div>
-        <ol class="steps">
-          <li>Buka GitHub → <strong>Settings</strong> → <strong>Developer settings</strong> → <strong>Personal access tokens</strong> → <strong>Fine-grained tokens</strong>.</li>
-          <li>Buat token baru, pilih akses hanya ke repo data <code id="tokenRepoHint">rekap-hmcrg-data</code>.</li>
-          <li>Bagian <strong>Repository permissions</strong> → <strong>Contents</strong> → <strong>Read and write</strong>.</li>
-          <li>Salin token, tempel di kolom di atas, lalu klik <strong>Simpan &amp; hubungkan</strong>.</li>
-        </ol>
-        <p class="hint">Jangan pakai token yang punya akses ke semua repo. Token ini setara kunci database.</p>
-      </div>
-
-      <p class="app-foot">Rekap HMCRG · v<span id="appVersion">4.4.0</span> · data milik HM Caringin</p>
+      <p class="app-foot">Rekap HMCRG · v<span id="appVersion">5.0.0</span> · data milik HM Caringin</p>
     </section>
   </main>
 
@@ -269,6 +226,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="assets/app.js?v=15"></script>
+  <script src="assets/app.js?v=16"></script>
 </body>
 </html>

@@ -482,16 +482,11 @@ code {
 }
 .field input:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .field-full { grid-column: 1 / -1; }
-.token-wrap { display: flex; gap: 6px; }
-.token-wrap input { flex: 1; min-width: 0; font-family: var(--mono); font-size: 12px; }
-.token-input.is-masked { -webkit-text-security: disc; text-security: disc; letter-spacing: .06em; }
 .field-hint { display: block; font-size: 11px; color: #8a938b; margin-top: 1px; }
 .hint { font-size: 12px; color: var(--muted); line-height: 1.55; margin: 2px 0 10px; }
 .status-line { font-size: 12px; color: var(--muted); margin-top: 12px; border-top: 1px solid #f0f2ef; padding-top: 10px; }
 .status-line.is-ok { color: var(--accent); }
 .status-line.is-err { color: var(--danger); }
-.steps { margin: 4px 0 10px; padding-left: 20px; color: var(--muted); font-size: 12.5px; line-height: 1.8; }
-.steps strong { color: var(--ink); }
 .app-foot { text-align: center; font-size: 11px; color: #9aa39b; margin-top: 24px; }
 
 /* ---------- toast ---------- */
